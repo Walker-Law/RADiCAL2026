@@ -86,9 +86,10 @@ constexpr double sensorPDE  = 0.36;    // flat photon detection efficiency
 
 // Per-event totals, filled by the stepping action.
 struct EventData {
-    double edep = 0, npe = 0;
+    double edepLYSO = 0, edepW = 0, edepTotal = 0, npe = 0;
     std::vector<double> photonTime, photonFibre;
-    void clear() { edep = npe = 0; photonTime.clear(); photonFibre.clear(); }
+    void clear() { edepLYSO = edepW = edepTotal = npe = 0;
+                   photonTime.clear(); photonFibre.clear(); }
 };
 static G4ThreadLocal EventData* gEvt = nullptr;
 
@@ -268,8 +269,18 @@ public:
             }
             return;
         }
-        if (pre->GetLogicalVolume()->GetName() == "LYSO")
-            gEvt->edep += step->GetTotalEnergyDeposit();
+        // Where the energy goes. The LYSO is the ACTIVE medium -- the only part
+        // that makes light -- but the tungsten is where most of the shower
+        // actually develops, so counting only the LYSO shows roughly a tenth of
+        // the beam energy. Keeping all three apart makes the sampling fraction
+        // (LYSO / total) and the containment (total / beam energy) separable.
+        const double e = step->GetTotalEnergyDeposit();
+        if (e <= 0) return;
+        const G4String& vn = pre->GetLogicalVolume()->GetName();
+        if (vn == "World") return;                    // the surrounding air
+        gEvt->edepTotal += e;
+        if      (vn == "LYSO") gEvt->edepLYSO += e;
+        else if (vn == "W")    gEvt->edepW    += e;
     }
 };
 
@@ -283,10 +294,12 @@ public:
         double x = 0, y = 0;
         if (auto* v = evt->GetPrimaryVertex()) { x = v->GetX0()/mm; y = v->GetY0()/mm; }
         auto an = G4AnalysisManager::Instance();
-        an->FillNtupleDColumn(0, gEvt->edep/GeV);
-        an->FillNtupleDColumn(1, gEvt->npe);
-        an->FillNtupleDColumn(2, x);
-        an->FillNtupleDColumn(3, y);
+        an->FillNtupleDColumn(0, gEvt->edepLYSO /GeV);
+        an->FillNtupleDColumn(1, gEvt->edepW    /GeV);
+        an->FillNtupleDColumn(2, gEvt->edepTotal/GeV);
+        an->FillNtupleDColumn(3, gEvt->npe);
+        an->FillNtupleDColumn(4, x);
+        an->FillNtupleDColumn(5, y);
         an->AddNtupleRow();
     }
 };
@@ -302,7 +315,9 @@ public:
         if (!gEvt) gEvt = new EventData;
         gEvt->clear();
         an->CreateNtuple("ev", "one row per event");
-        an->CreateNtupleDColumn("edep");      // GeV deposited in the LYSO plates
+        an->CreateNtupleDColumn("edepLYSO");  // GeV in the LYSO plates -- the active medium
+        an->CreateNtupleDColumn("edepW");     // GeV in the tungsten absorber
+        an->CreateNtupleDColumn("edepTotal"); // GeV anywhere in the module, fibres included
         an->CreateNtupleDColumn("npe");       // photons detected, all four sensors
         an->CreateNtupleDColumn("x");         // where the electron entered, mm
         an->CreateNtupleDColumn("y");
