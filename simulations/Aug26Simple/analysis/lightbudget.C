@@ -1,1 +1,0 @@
-../../Aug26TestBeam/analysis/lightbudget.C
