@@ -1,0 +1,21 @@
+# vis.mac — look at the geometry. Run from build/ with NO arguments:
+#     ./radsimple            (or: ./radsimple LUAG)
+/run/initialize
+/vis/open OGL 1000x800
+/vis/drawVolume
+/vis/viewer/set/viewpointThetaPhi 70 20
+/vis/viewer/zoom 3
+/vis/viewer/set/style surface
+/vis/viewer/set/auxiliaryEdge true
+# Blue = LYSO:Ce, red = tungsten, pale blue = quartz capillaries,
+# orange/green = the filament (DSB1/LuAG:Ce), yellow = the sensors.
+/vis/scene/add/axes 0 0 0 10 mm
+/vis/scene/add/trajectories smooth
+/vis/modeling/trajectories/create/drawByParticleID
+/vis/modeling/trajectories/drawByParticleID-0/set opticalphoton yellow
+/vis/modeling/trajectories/drawByParticleID-0/set e- red
+/vis/scene/endOfEventAction accumulate
+# Fire one shower so you can see it. At true light this draws a LOT of photons —
+# the light scale in radsimple.cc is the knob if it is unreadable.
+/gun/energy 5 GeV
+/run/beamOn 1

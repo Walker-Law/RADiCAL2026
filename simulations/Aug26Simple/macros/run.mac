@@ -1,0 +1,6 @@
+# run.mac — a single energy point. run.sh generates one of these per energy,
+# so you rarely edit this by hand; it is here so ./radsimple macros/run.mac works.
+/run/initialize
+/analysis/setFileName rootfiles/E5GeV
+/gun/energy 5 GeV
+/run/beamOn 500
