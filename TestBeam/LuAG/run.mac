@@ -1,0 +1,5 @@
+# run.mac — what to simulate. Edit and re-run; no rebuild needed.
+/run/initialize
+/analysis/setFileName testbeam
+/gun/energy 1 GeV
+/run/beamOn 5
