@@ -15,6 +15,45 @@ beam-test lead on 2026-09-11 are recorded inline below.
 
 ---
 
+## Quick start (if you have been away)
+
+Three commands cover almost everything. All are run from `Aug26TestBeam/`,
+never from `build/`.
+
+```bash
+# 1. ON CURIOSITY — one material, 1000 events at each manifest energy, true light.
+#    Takes ~10 h (DSB1) to ~15 h (LuAG:Ce). setsid keeps it alive after you log out.
+setsid nohup bash run_tb26.sh DSB1 1000 </dev/null >build/logs/run.log 2>&1 &
+
+# 2. ON THE MAC — copy the results back.
+bash pull_tb26.sh
+
+# 3. ON THE MAC — the numbers you can put next to the beam test's own tables.
+root -l -b -q 'analysis/tb26_emulate.C("build/rootfiles", 1.0)'
+```
+
+**The one thing that bites.** Geant4 needs its data environment. On curiosity
+that means `conda activate g4` — if your prompt says `(base)` the job dies a few
+seconds in with `G4Exception PART70000 ... G4ENSDFSTATEDATA must be set`, and it
+dies *after* printing the run banner, so it reads like a physics crash. The run
+script now sources `setup_env.sh` itself and refuses to launch if that fails, so
+this should no longer be possible — but if you see `PART70000`, that is all it
+is.
+
+**Check a run started before walking away:**
+
+```bash
+pgrep -af radtb26 | grep -v pgrep ; tail -5 build/logs/run.log
+```
+
+**Where things stand (2026-11-30).** DSB1 reproduces the measurement well —
+response to within a few percent across the ladder from a single 5 GeV anchor.
+LuAG:Ce does not: it comes out ~3x too bright, and the cause has been narrowed
+to light collection rather than its yield or decay time. See
+`simulations/ROADMAP.md` section 7, Discoveries 21 to 26, for the full chain.
+
+---
+
 ## What was in the beam, and what this simulates
 
 | | in the beam test | in this simulation |
@@ -136,7 +175,8 @@ of the shower, not its peak.
 |---|---|---|
 | particle | electron, every energy | confirmed (charge-symmetric showers) |
 | energies | from the manifest, per material | confirmed |
-| spot | Gaussian, σ = 2.9 mm in x and y (`RADSIMPLE_BEAM_SPOT_MM`) | **placeholder**: no T10 measurement exists; the beam files say only "focus optimized XBPF +3.0 m" |
+| spot | Gaussian, σ = 2.9 mm in x and y (`RADSIMPLE_BEAM_SPOT_MM`) | **placeholder**, inherited from H2: no T10 measurement exists; the beam files say only "focus optimized XBPF +3.0 m" |
+| beam centre | (0, 0) by default (`RADSIMPLE_BEAM_OFFSET_X_MM`, `_Y_MM`) | **not centred in reality**: the module's alignment numbers give bottom-over-top 1.143 and left-over-right 1.088 at run 37, where a centred beam gives 1.00. Fitting it is confounded by capillary-to-capillary response — see `analysis/beamfit.C`. The XBPF profile data, if it was kept, would settle it directly |
 | momentum spread | Gaussian, σ = 1% (`RADSIMPLE_BEAM_DP`) | literature: the T10 paper's runs kept the acceptance collimator at ±1%; the RADiCAL setting was not recorded |
 | positions of counters and module | the SIMPLE (H2) spacings: counters at −400 and −350 mm | **placeholder**: T10 distances were not recorded |
 | material upstream of the module | the two trigger counters only | the Cherenkov-counter windows (~3% of a radiation length) and ~2 m of air are **not** modelled; a percent-level radiative tail on the beam energy is missing |
@@ -145,73 +185,145 @@ of the shower, not its peak.
 
 ## Build and run
 
-Build once (redo `make` after any code edit):
+**Build** (repeat `make -j` after any code change — nothing rebuilds itself):
 
 ```bash
 cd Aug26TestBeam
 mkdir -p build && cd build
-source ../setup_env.sh          # on curiosity: conda activate g4 FIRST
+source ../setup_env.sh                       # on curiosity: conda activate g4 FIRST
 cmake .. -DCMAKE_PREFIX_PATH=$CONDA_PREFIX
 make -j
 ```
 
-Run one material at the manifest energies (from `Aug26TestBeam/`, not `build/`):
+**Run.** The script takes a material and an events-per-energy count:
 
 ```bash
-bash run_tb26.sh LUAG                 # LuAG:Ce, 1 3 5 7 9 11 GeV, 2000 events each, TRUE light
-bash run_tb26.sh DSB1
-nohup bash run_tb26.sh LUAG &         # on the cluster: survives an SSH drop, logs itself
-tail -f build/logs/run_tb26.log
+bash run_tb26.sh DSB1 1000        # DSB1, 1 3 5 7 9 11 GeV, 1000 events each, true light
+bash run_tb26.sh LUAG 1000        # LuAG:Ce, same
+bash run_tb26.sh LUAG 20          # a 20-event smoke test (add RADSIMPLE_LIGHT_SCALE=1e-2 on the Mac)
 ```
 
-Output goes to `build/rootfiles/<material>/E<N>GeV.root`; the live log is in
-`build/logs/run_tb26.log`. The default light fraction is **1.0, true light**:
-at 1 to 11 GeV that is affordable on the cluster, and it removes the
-extrapolation step that every earlier timing number in this project needed.
+`EJ199` is deliberately refused — its optical properties are still unknown, and
+a 20-hour run on a guessed material is worse than an immediate stop.
 
-Cost, from the measured constants (5.63 core-seconds per event per GeV at
-f = 0.01 on curiosity; 0.052 MB per event per GeV per unit f of stored
-waveform):
+**On the cluster**, detach it so it survives logout, and send everything to one
+log you can read later:
 
-| what | cluster wall time | disk |
+```bash
+setsid nohup bash run_tb26.sh DSB1 1000 </dev/null >build/logs/run.log 2>&1 &
+sleep 40; pgrep -af radtb26 | grep -v pgrep
+```
+
+To run several configurations back to back, put the loop *inside* one `bash -c`
+so they queue rather than compete for the same cores:
+
+```bash
+setsid nohup bash -c 'bash run_tb26.sh DSB1 1000; bash run_tb26.sh LUAG 1000' \
+  </dev/null >build/logs/run.log 2>&1 &
+```
+
+Output lands in `build/rootfiles/<material>/E<N>GeV.root`. Override the folder
+with `RADSIMPLE_OUT_SUBDIR` when you are running a variant you do not want to
+overwrite your reference data — for example
+`RADSIMPLE_OUT_SUBDIR=dsb1_gap bash run_tb26.sh DSB1 500`.
+
+**Cost**, measured rather than estimated (1000 events per energy, true light):
+
+| what | wall time | disk |
 |---|---|---|
-| one material, 2000 events × {1,3,5,7,9,11} GeV, f = 1.0 | ~22 h | ~3.7 GB |
-| same at f = 0.5 | ~11 h | ~1.9 GB |
-| smoke test, 20 events at 5 GeV, f = 0.01, on the Mac | ~1 min | negligible |
+| DSB1, six energies | ~9 h | ~1.0 GB |
+| LuAG:Ce, six energies | ~12 h | ~3.1 GB |
+| one material, 3 and 5 GeV only, 500 events | ~1.2 h | ~0.2 GB |
+| smoke test, 20 events at 5 GeV, 1% light, on the Mac | ~1 min | negligible |
 
-The script prints its own estimate at launch. `RADSIMPLE_LIGHT_SCALE=0.5`
-halves everything if a day per material is too long.
+LuAG:Ce costs more because it makes far more light. The script prints its own
+estimate at launch; `RADSIMPLE_LIGHT_SCALE=0.5` halves both columns.
 
-Smoke test (proves the whole chain in a minute, on the Mac):
-
-```bash
-RADSIMPLE_LIGHT_SCALE=1e-2 bash run_tb26.sh LUAG 20
-```
-
-Pull cluster output back (from the Mac; copies every material folder):
+**Pull results back to the Mac:**
 
 ```bash
-bash pull_tb26.sh
+bash pull_tb26.sh                 # everything under build/rootfiles/
 ```
+
+To fetch only part of it — which you want when another run is still writing,
+since rsync will happily copy a half-written ROOT file — exclude what you
+already have and give an **absolute** destination:
+
+```bash
+rsync -av -e "ssh -p 10022" --exclude 'luag/' --exclude 'plots/' \
+  wlaw@172.16.17.188:'~/RADiCAL2026/simulations/Aug26TestBeam/build/rootfiles/' \
+  "$PWD/build/rootfiles/"
+```
+
+The absolute path matters: macOS ships `openrsync`, not GNU rsync, and it fails
+the temp-file rename when given a relative destination. `brew install rsync`
+removes that trap permanently.
 
 ---
 
 ## Analyze
 
+Four tools. Pick by the question you are asking.
+
+**"What does the simulation say, in its own terms?"**
+
 ```bash
 root -l -b -q analysis/tb26.C
 ```
 
-Prints, per material and energy: fiducial events, light yield, energy
-resolution, both timing resolutions, and the light composition; fits the
-stochastic-plus-constant form to energy and timing; writes three overlay plots
-to `build/plots/` (`tb26_lightyield_vs_E.png`, `tb26_energyres_vs_E.png`,
-`tb26_timing_vs_E.png`) and every fitted histogram under `build/plots/fits/`.
-Adaptive binning and two-pass core fits throughout; points under 50 fiducial
-events are skipped, and timing errors above 30% are flagged.
+Light yield, energy resolution and both timing resolutions, per material and
+energy, overlaid. Writes `build/plots/tb26_{lightyield,energyres,timing}_vs_E.png`
+and every fitted histogram under `build/plots/fits/`. These are **light-level**
+numbers — photon counts and photon arrival quantiles — not what the experiment
+measures.
 
-These are **light-level** numbers. For numbers that can be put next to the
-experiment's tables, see the next section.
+**"How does it compare with the beam test?"** — the important one:
+
+```bash
+root -l -b -q 'analysis/tb26_emulate.C("build/rootfiles", 1.0)'
+```
+
+Turns each event's stored photons into the two digitised waveforms per corner
+and runs the experiment's own algorithm on them, printing its tables in its
+format. The second argument is the light scale the files were made with (1.0 for
+production). Compare line by line against
+`~/Research/radical-t10-2026/Output/scan*/EnergyScan*_summary.txt` and
+`Output/summary/DiagDiff_*.txt`, or do it automatically:
+
+```bash
+python3 analysis/side_by_side.py
+```
+
+which parses both sides and prints them next to each other, so no number is
+transcribed by hand.
+
+**"Where is the light coming from?"**
+
+```bash
+root -l -b -q analysis/lightbudget.C
+```
+
+Splits detected photons into Cherenkov, unshifted LYSO, wavelength-shifted and
+filament self-scintillation, per material and energy, and prints the
+DSB1-over-LuAG light ratio against the measured one. This is the tool that
+showed LuAG:Ce's light was 59% its own 60 ns scintillation.
+
+**"What was the beam actually doing?"**
+
+```bash
+root -l -b -q 'analysis/beamfit.C("build/rootfiles/dsb1_uniform/E5GeV.root")'
+```
+
+Fits beam spot and position to the module's own alignment numbers. Needs a run
+made with `RADSIMPLE_BEAM_UNIFORM_MM=8` — a uniform sample can be reweighted to
+any Gaussian offline, so one run covers every spot you might want to test. Read
+the caveat in the macro header first: part of the measured asymmetry is
+capillary-to-capillary response, not beam position.
+
+Every fit here uses adaptive binning and a two-pass Gaussian core fit; points
+with under 50 fiducial events are skipped and timing errors above 30% flagged.
+Small-sample fits have produced false results in this project three times
+(ROADMAP Discoveries 9, 13, 16), hence the guards.
 
 ---
 
@@ -295,20 +407,52 @@ simulation; the gains are anchored on one data point.
 
 ## Knobs
 
+Every one is an environment variable read at start-up and echoed into the log,
+so a run's settings are always recoverable from its own output. Defaults are the
+literature or measured values — nothing here changes silently.
+
+**Required**
+
+| variable | meaning |
+|---|---|
+| `RADSIMPLE_CAPILLARY` | `LUAG` or `DSB1`. No default on purpose: a 20-hour run on the wrong material is worse than an immediate abort. `EJ199` is refused until its properties are known. |
+
+**What to run**
+
 | variable | default | meaning |
 |---|---|---|
-| `RADSIMPLE_CAPILLARY` | **none — required** | `LUAG` or `DSB1` (`EJ199` refused for now) |
-| `RADSIMPLE_LIGHT_SCALE` | 1e-2 in the binary, **1.0 in the run script** | coherent thinning of all light |
-| `RADSIMPLE_ENERGIES` | per material, from the manifest | override the energy list |
-| `RADSIMPLE_OUT_SUBDIR` | material name | output folder under `build/rootfiles/` |
-| `RADSIMPLE_BEAM_SPOT_MM` | 2.9 | Gaussian beam-spot σ; 0 = pencil (do not: it dives down the central hole) |
-| `RADSIMPLE_BEAM_DP` | 0.01 | Gaussian relative momentum spread |
-| `RADSIMPLE_PDE` | 0.36 | flat sensor detection efficiency — same for 495 nm and 530 nm light, a stated approximation |
+| `RADSIMPLE_LIGHT_SCALE` | 1.0 in the run script | thins all light coherently. 1.0 is true light; use 1e-2 for Mac smoke tests only — photon statistics are then wrong by sqrt(1/f) |
+| `RADSIMPLE_ENERGIES` | `1 3 5 7 9 11` | override the energy list, e.g. `"3 5"` |
+| `RADSIMPLE_OUT_SUBDIR` | material name | output folder under `build/rootfiles/`; use it so variants do not overwrite reference data |
+| `RADSIMPLE_THREADS` | all cores | worker threads. Halve it if two jobs must share the machine |
+| `RADSIMPLE_OPTICAL` | 1 | 0 = no optical photons at all, for fast energy-only checks |
+
+**The beam**
+
+| variable | default | meaning |
+|---|---|---|
+| `RADSIMPLE_BEAM_SPOT_MM` | 2.9 | Gaussian spot sigma. **An H2 placeholder, not a T10 measurement.** 0 gives a pencil beam, which dives down the central hole — do not |
+| `RADSIMPLE_BEAM_OFFSET_X_MM` | 0 | beam centre offset. The data says the real beam was off-centre; see `analysis/beamfit.C` |
+| `RADSIMPLE_BEAM_OFFSET_Y_MM` | 0 | as above |
+| `RADSIMPLE_BEAM_UNIFORM_MM` | 0 | calibration mode: fire uniformly over a square of this half-width instead of a Gaussian. Not a physical beam — it exists so one run can be reweighted to any spot offline |
+| `RADSIMPLE_BEAM_DP` | 0.01 | relative momentum spread. The T10 paper's value; the setting for these runs was not recorded |
+
+**Materials — the contested numbers**
+
+| variable | default | meaning |
+|---|---|---|
+| `RADSIMPLE_WLS_QE` | 1.0 | shift quantum efficiency, applied to **both** filaments. Neither is measured, so equal is the neutral choice; it was previously 0.7 for LuAG:Ce and an implicit 1.0 for DSB1, which biased the light ratio |
+| `RADSIMPLE_LUAG_SELFSCINT` | 1.0 | scales LuAG:Ce's 25000 photons/MeV self-scintillation. The beam test says this should be 0.05 or less — left at the literature value so nothing changes without being asked for |
+| `RADSIMPLE_LUAG_WLSTIME` | 60 | LuAG:Ce shift and self-scintillation time constant, ns. Also contradicted by the data; see ROADMAP 7g |
+| `RADSIMPLE_PDE` | 0.36 | flat sensor efficiency, the same at 495 and 530 nm — a stated approximation |
+
+**Hardware that was not used**
+
+| variable | default | meaning |
+|---|---|---|
 | `RADSIMPLE_WITH_TRIGGERS` | 1 | the two scintillator counters |
-| `RADSIMPLE_WITH_MCP` | **0** | the micro-channel-plate reference (off: not used in the analysis) |
-| `RADSIMPLE_THREADS` | all cores | worker threads |
-| `RADSIMPLE_PHOTON_STEP_CAP` | 20000 | anti-hang per-photon step cap |
-| `RADSIMPLE_OPTICAL` | 1 | 0 = no light at all (fast energy-only checks) |
+| `RADSIMPLE_WITH_MCP` | **0** | the micro-channel-plate reference. Off: it was not used in the analysis |
+| `RADSIMPLE_PHOTON_STEP_CAP` | 20000 | anti-hang cap on steps per photon |
 
 ---
 
@@ -316,27 +460,32 @@ simulation; the gains are anchored on one data point.
 
 | file | what it is |
 |---|---|
-| `src/DetectorConstruction.cc` | the module, the selectable filament, the upstream-only sensors, the beam line |
-| `src/PrimaryGeneratorAction.cc` | the beam: spot and momentum spread |
-| `src/SteppingAction.cc` | photon detection at the upstream sensors, origin tagging, energy tallies |
+| `src/DetectorConstruction.cc` | module, selectable filament, capillary wall and dry-fit gap, upstream-only sensors, beam line, and the Stokes safety check |
+| `src/PrimaryGeneratorAction.cc` | the beam: spot, offset, momentum spread, uniform calibration mode |
+| `src/SteppingAction.cc` | photon detection at the sensors, origin tagging, energy tallies |
 | `src/EventAction.cc` | the 5% quantile per corner, `dTpair`, `tUpMean`, the ntuple row |
 | `src/RunAction.cc` | histograms and the ntuple schema |
-| `run_tb26.sh` | run one material at the manifest energies (generates its macro) |
+| `run_tb26.sh` | run one material at the manifest energies; sources the Geant4 environment or refuses to start |
 | `pull_tb26.sh` | copy cluster output to the Mac, all material folders |
-| `analysis/tb26.C` | the three comparisons, overlaid across materials (light level) |
-| `analysis/tb26_emulate.C` | the beam test's own analysis run on emulated waveforms; prints its tables |
-| `analysis/response_kernels.txt` | the fitted impulse responses of the two readout chains, with provenance |
+| `analysis/tb26.C` | light-level comparisons, overlaid across materials |
+| `analysis/tb26_emulate.C` | **the beam test's own algorithm**, run on waveforms emulated from the stored photons |
+| `analysis/side_by_side.py` | simulation against the published tables, both sides parsed rather than transcribed |
+| `analysis/lightbudget.C` | where the detected light comes from, per material and energy |
+| `analysis/beamfit.C` | beam spot and position fitted to the module's own alignment numbers |
+| `analysis/response_kernels.txt` | fitted impulse responses of the two readout chains, with provenance |
 | `macros/smoke.mac`, `macros/vis.mac` | a one-minute check; the geometry viewer |
 
 ---
 
 ## Known gaps, in order of how much they could matter
 
-0. **The simulated light is much slower than the measured light** (2–4%
-   prompt versus 25–40%; see "Comparing with the beam-test data"). Candidates,
-   untested: the filament absorption length (too short turns Cherenkov light
-   into delayed shifted light), the LuAG:Ce self-scintillation yield (a
-   bulk-crystal number), the LYSO-to-filament coupling.
+0. **LuAG:Ce comes out about 3x too bright**, and the cause is light
+   COLLECTION, not its yield or decay time — both of those were scanned and
+   exonerated (ROADMAP 7g). Its rod is modelled as dry-fitted, which was
+   confirmed with the beam-test lead and cut the excess from 4.8x to 3.3x, but
+   the residual points at the remaining untouched parameter: LuAG:Ce's bulk
+   absorption length, still 1 m (perfectly transparent) for a translucent
+   ceramic. It is the only knob that dims LuAG:Ce without disturbing DSB1.
 1. **EJ199 is not simulated.** Configuration C waits on its optical properties.
 2. **Shower max is upstream of the filament window** at these energies (see
    above). Real, not a modelling gap — but it means the 120 GeV intuition does
@@ -357,6 +506,24 @@ simulation; the gains are anchored on one data point.
 ---
 
 ## Changelog
+
+### 2026-11-30
+- README rewritten for someone returning after a break: quick start, the
+  environment trap that cost two launches, the four analysis tools and what each
+  one answers, and every knob added since September.
+
+### 2026-10-01 to 10-31
+- Dry-fit air gap between rod and capillary bore (the rods are inserted, not
+  bonded): LuAG:Ce light falls 57%, DSB1 only 25%, the asymmetry the refractive
+  index argument predicts. Beam offset and uniform calibration mode added.
+  Out-of-sample test of the response kernels (ROADMAP 7i).
+
+### 2026-09-15 to 09-23
+- Stokes safety: both filaments could emit above the energy they absorbed, which
+  aborts Geant4 (`WSL01`). Tables separated and a start-up check added.
+- Filament built inside the capillary bore rather than at its outer radius, with
+  the real 100 micrometre quartz wall.
+- `RADSIMPLE_WLS_QE`, `RADSIMPLE_LUAG_SELFSCINT`, `RADSIMPLE_LUAG_WLSTIME`.
 
 ### 2026-09-14
 - The raw beam-test data moved to `RADiCAL2026/data/2026-08-CERN_T10/`
