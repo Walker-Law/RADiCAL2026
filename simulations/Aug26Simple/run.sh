@@ -31,9 +31,8 @@ fi
 
 OUT="$HERE/build/rootfiles/$(echo "$MAT" | tr '[:upper:]' '[:lower:]')"
 mkdir -p "$OUT" "$HERE/build/logs"
-LOG="$HERE/build/logs/run.log"
-if [ -f "$LOG" ]; then mv "$LOG" "$LOG.prev"; fi   # not "&&": under set -e a false test would exit
-exec > >(tee "$LOG") 2>&1
+. "$HERE/../lib/run_logging.sh"      # repo convention: every run script logs to build/logs/
+start_logging "$HERE"
 
 LIGHT="${LIGHT:-1.0}"
 echo "filament $MAT, ${NEV} events at ${ENERGIES:=1 3 5 7 9 11} GeV, light scale $LIGHT -> $OUT"
