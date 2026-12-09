@@ -27,7 +27,7 @@ public:
     // stack length = 29*1.5 + 28*2.5 + 56*0.2032 = 124.88 mm
     static constexpr G4double stackZ = nLYSO*lysoThick + nW*wThick
                                        + (nLYSO+nW-1)*tyvekThick;
-    static constexpr G4double showerMaxDepth = 40.4;  // from front face (120 GeV, paper Fig 7)
+    static constexpr G4double showerMaxDepth = 40.4;  // from front face: LYSO plate 9 with Tyvek, the 20-30 GeV shower max (paper Fig 7); 120 GeV peaks deeper, plates 11-13
     static constexpr G4double wlsLen      = 15.0;     // filament length at shower max
     static constexpr G4double cornerOff   = 3.5;      // fibre centre, in from edge
     static constexpr G4double fibreR      = 0.575;    // capillary OUTER radius (1150 um OD, arXiv:2401.01747)

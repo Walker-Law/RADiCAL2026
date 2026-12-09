@@ -545,7 +545,7 @@ no timing reference in the analysis. Everything lives in
 
 **Decisions taken with the beam-test lead (2026-09-11):** same 14 × 14 mm
 module, all four corners T-type with the 15 mm filament window left at the
-120 GeV shower-max depth, centre hole empty, downstream end open, electrons
+20–30 GeV shower-max depth (LYSO plate 9, 40.4 mm; NIM A Fig. 7), centre hole empty, downstream end open, electrons
 at the manifest energies (LuAG:Ce and DSB1 at 1, 3, 5, 7, 9, 11 GeV; EJ199 at
 1, 3, 5, 7, 9 GeV), electronics-free light recorder with the stored waveform,
 LuAG:Ce from literature values, EJ199 deferred until its properties are known,

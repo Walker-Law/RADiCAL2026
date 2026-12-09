@@ -159,7 +159,7 @@ in the papers) and the truth `Elyso`. Light yield is the mean `Npe`.
 
 ## Shower max at 1 to 11 GeV
 
-The 15 mm filament window is centred at 40.4 mm depth, the 120 GeV shower-max
+The 15 mm filament window is centred at 40.4 mm depth, LYSO plate 9 — the 20–30 GeV shower-max
 position, spanning 33 to 48 mm. For 1 to 11 GeV electrons in this stack the
 shower maximum sits at roughly 21 to 33 mm — entirely upstream of the window.
 It was confirmed that the window was **not** moved for this beam test, so the
