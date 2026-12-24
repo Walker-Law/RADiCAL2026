@@ -1,0 +1,10 @@
+# DSB1_100GeV.mac — DSB1, 100 GeV, NO Tyvek wrap (comparison only)
+/crosstalk/filament DSB1
+/crosstalk/tyvekWrap false
+/crosstalk/lightFraction 0.0005
+/run/initialize
+/random/setSeeds 100 2026
+/analysis/setFileName crosstalk_DSB1_100GeV
+/gun/energy 100 GeV
+/run/printProgress 50
+/run/beamOn 400
