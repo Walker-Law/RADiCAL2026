@@ -311,14 +311,18 @@ G4VPhysicalVolume* DetectorConstruction::Construct() {
     //     light nor the truth dE/dx).
     // E-type is opt-in so the default geometry -- and every run already taken
     // with it -- is completely unchanged.
-    const G4double front = -stackZ/2.*mm;
-    const G4double back  = +stackZ/2.*mm;
+    // With end sheets on, the fibres pass through them and the sensors sit outside.
+    const bool wrapSides = flagOn("RADWRAP_SIDES", true);    // both ON by default since
+    const bool wrapEnds  = flagOn("RADWRAP_ENDS",  true);    // 2026-12-23; set to 0 for no wrap
+    const G4double half  = stackZ/2.*mm;
+    const G4double front = -half - (wrapEnds ? tyvekThick*mm : 0.);
+    const G4double back  = +half + (wrapEnds ? tyvekThick*mm : 0.);
     // RADSIMPLE_CORNER_ETYPE=1 turns the 4 CORNER fibres into full-length
     // E-type (the old name RADSIMPLE_ETYPE still works as a fallback).
     const bool eType = flagOn("RADSIMPLE_CORNER_ETYPE",
                               flagOn("RADSIMPLE_ETYPE", false));
     const G4double wlsL = eType ? stackZ*mm : wlsLen*mm;            // full stack, or 15 mm
-    const G4double dsbC = eType ? 0.0 : front + showerMaxDepth*mm;  // centred, or at shower max
+    const G4double dsbC = eType ? 0.0 : -half + showerMaxDepth*mm;  // centred, or at shower max
     const G4double dsbHi = dsbC + wlsL/2;                          // downstream edge
     const G4double dsbLo = dsbC - wlsL/2;                          // upstream edge
     G4cout << "[WRAP] corner capillary type: " << (eType ? "E (full-length WLS, energy)"
@@ -366,7 +370,7 @@ G4VPhysicalVolume* DetectorConstruction::Construct() {
     // its light is recorded separately as NpeCenter (never mixed into the
     // 4-corner timing average).
     if (useCenter) {
-        auto cS  = new G4Tubs("cdsb", 0, fibreR*mm, stackZ*mm/2, 0, 360*deg);
+        auto cS  = new G4Tubs("cdsb", 0, fibreR*mm, back, 0, 360*deg);
         auto cLV = new G4LogicalVolume(cS, dsb1, "DSB1");
         cLV->SetVisAttributes(dsbVis);
         new G4PVPlacement(nullptr, {0,0,0},               cLV,   "DSB1",    worldLV, false, 4);
@@ -377,13 +381,10 @@ G4VPhysicalVolume* DetectorConstruction::Construct() {
     // =========================================================================
     // THE STUDY: an outer reflective wrap on the module's exposed faces.
     // =========================================================================
-    // Everything above this block is RADiCALsimSIMPLE, unchanged. BOTH flags
-    // below default OFF, so the bare binary with no env vars set builds a
-    // geometry byte-identical to SIMPLE — that IS the control, not a special
-    // case of it. This matters in practice: RADiCALsimSIMPLE's own run.mac,
-    // run with no RADWRAP_* vars (they don't exist there), is therefore a
-    // valid "none" config for this study as-is — no need to re-run a redundant
-    // no-wrap pass just to get a baseline (see stage_control.sh).
+    // The wrap is ON by default since 2026-12-23: the real module has Tyvek around
+    // all of it. RADWRAP_SIDES=0 RADWRAP_ENDS=0 gives the module without a wrap, for
+    // comparison. SIMPLE is now wrapped too, so only SIMPLE runs made before that
+    // date can serve as the no-wrap control (see stage_control.sh).
     //
     // WHAT IS BEING TESTED. The papers' module is a bare 14x14 mm stack in a
     // milled Delrin housing (2303.05580 sec II) — the Tyvek is only BETWEEN
@@ -403,8 +404,6 @@ G4VPhysicalVolume* DetectorConstruction::Construct() {
     // -- so the physical default here is a small but nonzero gap.
     // RADWRAP_GAP_MM=0 is deliberately allowed so that trap can be measured
     // rather than argued about.
-    const bool wrapSides = flagOn("RADWRAP_SIDES", false);   // default OFF = control
-    const bool wrapEnds  = flagOn("RADWRAP_ENDS",  false);
     G4double wrapRefl = 0.98;          // Tyvek, matching the inter-layer foils
     G4double wrapGap  = 0.1;           // mm of air between stack and wrap
     G4double wrapThk  = tyvekThick;    // mm, one 0.008" foil thickness
@@ -461,21 +460,14 @@ G4VPhysicalVolume* DetectorConstruction::Construct() {
             new G4PVPlacement(nullptr, {0,0,0}, sLV, "WrapSides", worldLV, false, 0);
         }
         if (wrapEnds) {
-            // End caps sit BEYOND the SiPMs (which occupy [front-2*pdHz, front]),
-            // so they intercept only light that already missed a photodetector
-            // and would otherwise be lost out the front/back face. Solid, no
-            // holes: the fibres stop at the stack ends and never reach here.
-            // The upstream cap is in the beam path but is only ~0.2 mm of
-            // polyethylene (~5e-4 X0) — negligible as a preshower.
-            const G4double capHz = wrapThk*mm/2;
-            auto cS  = new G4Box("wrapCap", wOut, wOut, capHz);
-            auto cLV = new G4LogicalVolume(cS, tyvek, "WrapEnd");
+            // One sheet on each end face, with the plates' holes, 0.01 mm of air
+            // on either side (assumed, as in TestBeam/CrossTalk).
+            const G4double tyv = tyvekThick*mm;
+            auto cLV = new G4LogicalVolume(drill(new G4Box("wrapCap", hXY, hXY, tyv/2 - 0.010*mm), "wrapCap"), tyvek, "WrapEnd");
             cLV->SetVisAttributes(wrapVis);
             new G4LogicalSkinSurface("WrapEndSurf", cLV, wrapSurf);
-            const G4double zUp = front - 2*pdHz - wrapGap*mm - capHz;
-            const G4double zDn = back  + 2*pdHz + wrapGap*mm + capHz;
-            new G4PVPlacement(nullptr, {0,0,zUp}, cLV, "WrapEnd", worldLV, false, 0);
-            new G4PVPlacement(nullptr, {0,0,zDn}, cLV, "WrapEnd", worldLV, false, 1);
+            new G4PVPlacement(nullptr, {0,0,-half - tyv/2}, cLV, "WrapEnd", worldLV, false, 0);
+            new G4PVPlacement(nullptr, {0,0,+half + tyv/2}, cLV, "WrapEnd", worldLV, false, 1);
         }
     }
     G4cout << "[WRAP] outer wrap: sides=" << wrapSides << " ends=" << wrapEnds

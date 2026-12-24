@@ -1,3 +1,14 @@
+> # OLD VERSION: THE CROSS-TALK RESULT IS NOT CORRECT
+>
+> LYSO was given no refractive index here, so Geant4 deleted every photon that entered it. Real
+> LYSO is transparent. Light could not cross the plates, so the "negligible cross-talk" result
+> says nothing about the real module. **Do not quote it or reuse its graphs.**
+>
+> Use [`TestBeam/CrossTalk`](../../TestBeam/CrossTalk/README.md) instead. This folder is kept only as a record (marked 2026-12-23).
+>
+> The light maps by beam position have the same gap: they contain only light made inside the
+> capillaries, with no LYSO light.
+
 # RADiCAL Photon Origin
 
 Where does the **particle hit**, and which **SiPM lights up**? This Geant4 study

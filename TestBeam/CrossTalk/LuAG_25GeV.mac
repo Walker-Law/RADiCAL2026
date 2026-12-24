@@ -1,0 +1,10 @@
+# LuAG_25GeV.mac — LuAG:Ce, 25 GeV, NO Tyvek wrap (comparison only)
+/crosstalk/filament LuAG
+/crosstalk/tyvekWrap false
+/crosstalk/lightFraction 0.002
+/run/initialize
+/random/setSeeds 26 2026
+/analysis/setFileName crosstalk_LuAG_25GeV
+/gun/energy 25 GeV
+/run/printProgress 50
+/run/beamOn 400
