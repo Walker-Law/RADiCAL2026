@@ -92,8 +92,11 @@ simulations/                 Geant4 simulations
                                makes B measurable; see its README.
   RADiCALphotonorigin/       Position→SiPM mapping study (where the beam hits vs
                                which corner SiPM lights up; S-curve reconstruction).
+                               OLD, CROSS-TALK RESULT NOT CORRECT, same reason.
   RADiCALopticalcrosstalk/   Optical-photon trajectory viewer, colored by
                                originating corner capillary (crosstalk visual).
+                               OLD, CROSS-TALK RESULT NOT CORRECT: light could
+                               not cross the LYSO. Use TestBeam/CrossTalk.
   H3generation/              Standalone generation study.
 ```
 

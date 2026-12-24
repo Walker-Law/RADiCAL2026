@@ -12,11 +12,12 @@
 // simulation has no electronics, so the plot compares SHAPES:
 //   left panel:  response divided by its own 5 GeV value (linearity)
 //   right panel: width / peak (energy resolution, percent)
-// Both sides use the same peak finder: a Gaussian fitted to the core of the
-// spectrum, refitted three times within +/-1.7 sigma, as EnergyScanDSB1.C does.
+// Both sides use the same kind of peak finder: a Gaussian fitted to the core of
+// the spectrum, refitted three times within +/-1.7 sigma, as EnergyScanDSB1.C
+// does (here as a likelihood fit, because a simulation run has few events).
 //
-// Run it from the build folder, after the six simulation files exist:
-//   root -l 'compare_to_data.C("/Users/macro-2/Research/radical-t10-2026/Output/scan_dsb1/EnergyScanDSB1_summary.txt")'
+// Run it from the build folder (where the six simulation files are written):
+//   root -l '../compare_to_data.C("/Users/macro-2/Research/radical-t10-2026/Output/scan_dsb1/EnergyScanDSB1_summary.txt")'
 
 #include "TFile.h"
 #include "TTree.h"
@@ -37,8 +38,11 @@ static void coreFit(TH1D* h, double& mean, double& meanErr, double& sigma, doubl
     double m = h->GetMean(), s = h->GetRMS();
     TF1 g("g", "gaus", m - 2*s, m + 2*s);
     g.SetParameters(h->GetMaximum(), m, s);
+    // "L" = likelihood fit: correct for the few events per bin a short
+    // simulation run gives (a chi-squared fit is biased there).
     for (int it = 0; it < 3; ++it) {
-        h->Fit(&g, "QNR", "", m - 1.7*s, m + 1.7*s);
+        g.SetRange(m - 1.7*s, m + 1.7*s);
+        h->Fit(&g, "QNRL");
         m = g.GetParameter(1); s = std::fabs(g.GetParameter(2));
     }
     mean = m; meanErr = g.GetParError(1);
@@ -57,7 +61,7 @@ void compare_to_data(const char* dataSummary)
     for (int i = 0; i < N; ++i) {
         TFile f(Form("testbeam_%gGeV.root", E[i]));
         TTree* t = (TTree*)f.Get("ev");
-        TH1D h("h", "", 200, 0, 0);            // 0,0: ROOT picks the range
+        TH1D h("h", "", 50, 0, 0);             // 0,0: ROOT picks the range
         t->Draw("npe>>h", "edepTotal>0", "goff");
         coreFit(&h, sPk[i], sPkE[i], sSg[i], sSgE[i]);
         printf("  %4.0f GeV: %lld events, peak %.0f +/- %.0f, sigma %.0f, sigma/E %.1f %%\n",
@@ -80,15 +84,19 @@ void compare_to_data(const char* dataSummary)
         printf("  %4.0f GeV: peak %.0f +/- %.0f, sigma %.0f, sigma/E %.1f %%\n", E[i], dPk[i], dPkE[i], dSg[i], dRes[i]);
 
     // ---- graphs ----
-    auto gSimLin = new TGraphErrors(N), gDatLin = new TGraphErrors(N);
-    auto gSimRes = new TGraphErrors(N), gDatRes = new TGraphErrors(N);
+    auto gSimLin = new TGraphErrors(N), gDatLin = new TGraphErrors();
+    auto gSimRes = new TGraphErrors(N), gDatRes = new TGraphErrors();
     for (int i = 0; i < N; ++i) {
         gSimLin->SetPoint(i, E[i], sPk[i]/sPk[ref]);  gSimLin->SetPointError(i, 0, sPkE[i]/sPk[ref]);
-        gDatLin->SetPoint(i, E[i], dPk[i]/dPk[ref]);  gDatLin->SetPointError(i, 0, dPkE[i]/dPk[ref]);
+        // A data point with sigma/E above 100 % is not an electron peak (at 1 GeV the fit lands on the
+        // ridge of electrons that missed the module), so it is left off the plots.
+        if (dPk[i] > 0 && dRes[i] < 100) {
+            gDatLin->AddPoint(E[i], dPk[i]/dPk[ref]);  gDatLin->SetPointError(gDatLin->GetN()-1, 0, dPkE[i]/dPk[ref]);
+            gDatRes->AddPoint(E[i], dRes[i]);          gDatRes->SetPointError(gDatRes->GetN()-1, 0, dResE[i]);
+        } else printf("  (data at %.0f GeV left off the plots: sigma/E %.0f %% is not an electron peak)\n", E[i], dRes[i]);
         const double r = 100*sSg[i]/sPk[i];
         gSimRes->SetPoint(i, E[i], r);
         gSimRes->SetPointError(i, 0, r*std::sqrt(std::pow(sSgE[i]/sSg[i],2) + std::pow(sPkE[i]/sPk[i],2)));
-        gDatRes->SetPoint(i, E[i], dRes[i]);          gDatRes->SetPointError(i, 0, dResE[i]);
     }
     for (auto g : {gSimLin, gSimRes}) { g->SetMarkerStyle(21); g->SetMarkerColor(kAzure+2); g->SetLineColor(kAzure+2); }
     for (auto g : {gDatLin, gDatRes}) { g->SetMarkerStyle(20); g->SetMarkerColor(kBlack);    g->SetLineColor(kBlack); }
@@ -101,11 +109,11 @@ void compare_to_data(const char* dataSummary)
     mLin->Add(gDatLin, "P"); mLin->Add(gSimLin, "P");
     mLin->SetTitle("Response, normalised to 5 GeV;beam energy [GeV];peak / peak(5 GeV)");
     mLin->Draw("A");
-    TF1* line = new TF1("line", "x/5", 0, 12); line->SetLineStyle(2); line->SetLineColor(kGray+1); line->Draw("same");
+    TF1* ideal = new TF1("ideal", "x/5", 0, 12); ideal->SetLineStyle(2); ideal->SetLineColor(kGray+1); ideal->Draw("same");
     auto leg = new TLegend(0.15, 0.72, 0.6, 0.88);
     leg->AddEntry(gDatLin, "data: sum of 4 low-gain amplitudes", "p");
     leg->AddEntry(gSimLin, "simulation: photoelectrons, 4 sensors", "p");
-    leg->AddEntry(line, "perfectly linear", "l");
+    leg->AddEntry(ideal, "perfectly linear", "l");
     leg->Draw();
 
     c->cd(2);
