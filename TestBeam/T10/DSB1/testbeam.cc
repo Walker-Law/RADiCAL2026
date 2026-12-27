@@ -7,7 +7,8 @@
 //  short wavelength-shifting segment at shower depth, and a photosensor on its
 //  upstream end.
 //
-//  SETUP: the August 2026 CERN T10 beam test -- electrons of 1 to 11 GeV, and
+//  SETUP: the August 2026 CERN T10 beam test -- electrons, muons, pions and protons
+//  of 1 to 11 GeV/c (positive beam up to 5 GeV/c, negative from 7 GeV/c), and
 //  sensors on the UPSTREAM end only (the downstream fibre ends are left open).
 //  The CERN H2 version (25-150 GeV, sensors at both ends) is in ../../H2/.
 //
@@ -82,9 +83,14 @@ constexpr int    wlsPlate   = 9;       // LYSO plate the shifter is centred on
 constexpr double wlsDepth   = wlsPlate*(lysoThick + wThick + 2*tyvekThick) + lysoThick/2;  // = 40.41 mm
 constexpr double wlsLen     = 15.0;    // shifter length
 
-// Beam: one electron per event, Gaussian in x and y.
-constexpr double beamEnergy = 5.0;     // GeV  (a macro's /gun/energy overrides this)
-constexpr double beamSpot   = 3.0;     // Gaussian sigma, mm
+// Beam: one particle per event, parallel to z, spread EVENLY over a square a little
+// larger than the 14.4 mm wide module. The real beam's width and offset are put in afterwards:
+// weight each event by exp(-((x-x0)^2 + (y-y0)^2)/(2 sigma^2)), using the x and y
+// in the output. One run then serves every beam shape. (A particle outside the square
+// would miss the module, so the missing part of a wider beam is known without simulating it.)
+// Particle and momentum come from the macro: /gun/particle and /gun/momentumAmp.
+constexpr double beamEnergy = 5.0;     // GeV  (used if the macro does not set one)
+constexpr double beamHalf   = 8.0;     // half-width of the square, mm
 constexpr double beamStartZ = -200.0;  // launch point, mm
 
 // Light.
@@ -97,7 +103,9 @@ constexpr double sensorPDE  = 0.36;    // flat photon detection efficiency
 // sensorPDE/lightFraction = 72 detected ones. The mean npe is unchanged, but npe
 // fluctuates a little more: its variance gains 71 x npe. (At 0.36 each arriving
 // photon is exactly one detected photon and nothing is approximated.)
-constexpr double lightFraction = 0.005;
+// Muons and pions make far less light than electrons, so follow more of it for them:
+// a second argument overrides this value, e.g.  ./testbeam run_pions.mac 0.05
+double lightFraction = 0.005;
 
 } // namespace cfg
 // ---------------------------------------------------------------------------
@@ -267,7 +275,7 @@ private:
 };
 
 // ---------------------------------------------------------------------------
-//  BEAM — one electron per event, Gaussian spot.
+//  BEAM — one particle per event (an electron unless the macro says otherwise), even square.
 // ---------------------------------------------------------------------------
 class Beam : public G4VUserPrimaryGeneratorAction {
 public:
@@ -279,8 +287,8 @@ public:
     }
     ~Beam() override { delete fGun; }
     void GeneratePrimaries(G4Event* e) override {
-        fGun->SetParticlePosition({G4RandGauss::shoot(0., cfg::beamSpot*mm),
-                                   G4RandGauss::shoot(0., cfg::beamSpot*mm),
+        fGun->SetParticlePosition({(2*G4UniformRand() - 1)*cfg::beamHalf*mm,
+                                   (2*G4UniformRand() - 1)*cfg::beamHalf*mm,
                                    cfg::beamStartZ*mm});
         fGun->GeneratePrimaryVertex(e);
     }
@@ -372,7 +380,7 @@ public:
         an->CreateNtupleDColumn("edepW");     // GeV in the tungsten absorber
         an->CreateNtupleDColumn("edepTotal"); // GeV anywhere in the module, fibres included
         an->CreateNtupleDColumn("npe");       // photons detected, all four sensors
-        an->CreateNtupleDColumn("x");         // where the electron entered, mm
+        an->CreateNtupleDColumn("x");         // where the particle entered, mm
         an->CreateNtupleDColumn("y");
         an->CreateNtupleDColumn("photonTime", gEvt->photonTime);   // ns, one entry per photon followed to a sensor
         an->CreateNtupleDColumn("photonFibre", gEvt->photonFibre); // which fibre, 0-3
@@ -396,6 +404,8 @@ public:
 
 // ---------------------------------------------------------------------------
 int main(int argc, char** argv) {
+    if (argc > 2) cfg::lightFraction = std::stod(argv[2]);
+    G4cout << "LIGHT: following " << cfg::lightFraction << " of it" << G4endl;
     auto* rm = G4RunManagerFactory::CreateRunManager(G4RunManagerType::Default);
     rm->SetUserInitialization(new Detector);
     auto* phys = new FTFP_BERT;

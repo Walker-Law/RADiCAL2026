@@ -32,7 +32,8 @@ Wrapped in Tyvek, light bounces about 200 steps per photon, so only a share of i
 is followed: `lightFraction` in the settings block, 0.005 at T10 and 0.002 at H2.
 `npe` is scaled back up, so its mean does not change, but its variance gains
 (0.36/`lightFraction` - 1) x `npe`. Raise `lightFraction` (up to 0.36, which is
-exact) for photon-timing studies; the run time grows in proportion.
+exact) for photon-timing studies; the run time grows in proportion. In `T10/DSB1` a
+second argument overrides it, e.g. `./testbeam run.mac 0.02` for muons and pions.
 
 ## Tyvek
 
@@ -56,7 +57,7 @@ and `simulations/Aug26TestBeam` has a version of every one.
 - the centre hole
 - Fresnel losses or an air gap at the fibre-to-sensor contact (no grease was used in the real module)
 - beam momentum spread, trigger counters, upstream material, the H2 lead-glass and MCP
-- the T10 beam offset (the real beam was off-centre); the 3 mm spot is a placeholder at both beamlines
+- the T10 DSB1 beam is an even 16 x 16 mm square, to be weighted to the real beam shape afterwards with `x` and `y`; the other three models still use a centred 3 mm spot, a placeholder
 - LuAG:Ce: the literature self-scintillation (25 000 photons/MeV) and 60 ns decay are kept here, though the T10 data contradicts both
 - a wavelength-dependent sensor efficiency (it is a flat 0.36)
 - electronics: these files record photon arrival times only, with no waveforms, thresholds or saturation
