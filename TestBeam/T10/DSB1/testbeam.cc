@@ -72,7 +72,11 @@ constexpr int    nW         = 28;
 constexpr double tyvekThick = 0.2032;  // Tyvek sheet, 0.008 inch (NIM A 1068 (2024) 169737, Sec. 2)
 constexpr double airFilm    = 0.010;   // air between the dry Tyvek and what it touches, taken
                                        // out of the sheet's thickness (assumed)
-constexpr double tyvekRefl  = 0.97;    // share of light Tyvek reflects; the rest is absorbed
+double           tyvekRefl  = 0.97;    // share of light Tyvek reflects; the rest is absorbed
+double           lysoRough  = 0.0;     // roughness of the LYSO faces: spread of their tilt, radians; 0 = polished
+double           beamSigma  = 0.0;     // 0 = even square, below; else a centred Gaussian beam of this width, mm
+// Light-spreading tests: arguments 4, 5 and 6 override these three, e.g.
+//   ./testbeam run.mac 0.05 40.41 0.90 0 3.1
 constexpr double cornerOff  = 3.5;     // fibre centre, in from the plate centre
 constexpr double fibreR     = 0.5;     // fibre radius
 constexpr double holeR      = 0.6;     // hole drilled through the plates
@@ -80,7 +84,8 @@ constexpr double holeR      = 0.6;     // hole drilled through the plates
 // 0), 40.4 mm deep. That is shower maximum for 20-30 GeV electrons (NIM A 1068
 // (2024) 169737, Fig. 7), NOT for 120 GeV, which peaks deeper (plates 11-13).
 constexpr int    wlsPlate   = 9;       // LYSO plate the shifter is centred on
-constexpr double wlsDepth   = wlsPlate*(lysoThick + wThick + 2*tyvekThick) + lysoThick/2;  // = 40.41 mm
+double           wlsDepth   = wlsPlate*(lysoThick + wThick + 2*tyvekThick) + lysoThick/2;  // = 40.41 mm
+// A third argument overrides the depth, e.g.  ./testbeam run.mac 0.005 60
 constexpr double wlsLen     = 15.0;    // shifter length
 
 // Beam: one particle per event, parallel to z, spread EVENLY over a square a little
@@ -152,6 +157,8 @@ public:
         // ---- the plate stack: LYSO, Tyvek, W, Tyvek, LYSO, ... ----
         const double stackZ = cfg::nLYSO*cfg::lysoThick + cfg::nW*cfg::wThick
                             + (cfg::nLYSO + cfg::nW - 1)*cfg::tyvekThick;       // = 124.88 mm
+        auto rough = new G4OpticalSurface("LysoSurface", unified, ground, dielectric_dielectric);
+        rough->SetSigmaAlpha(cfg::lysoRough);
         double z = -stackZ/2.*mm;
         for (int i = 0; i < cfg::nLYSO + cfg::nW; ++i) {
             const bool isLyso = (i % 2 == 0);
@@ -159,6 +166,7 @@ public:
             z += th/2;
             auto lv = new G4LogicalVolume(drill(new G4Box("p", hXY, hXY, th/2), "p"),
                                           isLyso ? lyso : tung, isLyso ? "LYSO" : "W");
+            if (isLyso && cfg::lysoRough > 0) new G4LogicalSkinSurface("LysoSkin", lv, rough);
             new G4PVPlacement(nullptr, {0,0,z}, lv, isLyso ? "LYSO" : "W", worldLV, false, i);
             z += th/2 + cfg::tyvekThick*mm;                  // leave room for a Tyvek sheet
         }
@@ -287,7 +295,9 @@ public:
     }
     ~Beam() override { delete fGun; }
     void GeneratePrimaries(G4Event* e) override {
-        fGun->SetParticlePosition({(2*G4UniformRand() - 1)*cfg::beamHalf*mm,
+        if (cfg::beamSigma > 0) fGun->SetParticlePosition({G4RandGauss::shoot(0., cfg::beamSigma)*mm,
+                                   G4RandGauss::shoot(0., cfg::beamSigma)*mm, cfg::beamStartZ*mm});
+        else fGun->SetParticlePosition({(2*G4UniformRand() - 1)*cfg::beamHalf*mm,
                                    (2*G4UniformRand() - 1)*cfg::beamHalf*mm,
                                    cfg::beamStartZ*mm});
         fGun->GeneratePrimaryVertex(e);
@@ -405,6 +415,12 @@ public:
 // ---------------------------------------------------------------------------
 int main(int argc, char** argv) {
     if (argc > 2) cfg::lightFraction = std::stod(argv[2]);
+    if (argc > 3) cfg::wlsDepth      = std::stod(argv[3]);
+    if (argc > 4) cfg::tyvekRefl     = std::stod(argv[4]);
+    if (argc > 5) cfg::lysoRough     = std::stod(argv[5]);
+    if (argc > 6) cfg::beamSigma     = std::stod(argv[6]);
+    G4cout << "SURFACES: Tyvek reflects " << cfg::tyvekRefl << ", LYSO roughness " << cfg::lysoRough
+           << " rad; beam width " << cfg::beamSigma << " mm (0 = even square)" << G4endl;
     G4cout << "LIGHT: following " << cfg::lightFraction << " of it" << G4endl;
     auto* rm = G4RunManagerFactory::CreateRunManager(G4RunManagerType::Default);
     rm->SetUserInitialization(new Detector);
