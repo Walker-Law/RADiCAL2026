@@ -9,7 +9,9 @@
 //
 //  SETUP: the August 2026 CERN T10 beam test -- electrons, muons, pions and protons
 //  of 1 to 11 GeV/c (positive beam up to 5 GeV/c, negative from 7 GeV/c), and
-//  sensors on the UPSTREAM end only (the downstream fibre ends are left open).
+//  sensors read out on the UPSTREAM end only. At T10 the downstream sensor card was mounted
+//  but had no power. By default the downstream fibre ends are open; downstream=1 puts the
+//  unpowered sensors there (see "Fibre ends" below).
 //  The CERN H2 version (25-150 GeV, sensors at both ends) is in ../../H2/.
 //
 //  The light chain, which is the whole point of tracking optical photons:
@@ -56,6 +58,7 @@
 #include "Randomize.hh"
 #include <vector>
 #include <string>
+#include <map>
 #include <cmath>
 
 // ---------------------------------------------------------------------------
@@ -112,15 +115,31 @@ constexpr double sensorPDE  = 0.36;    // flat photon detection efficiency
 // a second argument overrides this value, e.g.  ./testbeam run_pions.mac 0.05
 double lightFraction = 0.005;
 
+// Fibre ends. Set these on the command line by name, in any order, after the other arguments:
+//   ./testbeam run.mac 0.06 40.41 0.97 0 3.1 downstream=1 gap=0.01 reflect=0.20 length=183
+// Known: the card was there, unpowered, with the fibre ends pressed dry onto the sensors by
+// cushions. (NIM A 1068 (2024) 169737, Sec. 3, also says no optical grease, and 183 mm long.)
+double downstream = 0;       // 1 = unpowered sensors behind the downstream ends: they reflect or absorb, no signal
+double upstream   = 0;       // 1 = upstream sensors with a window, so a particle crossing one makes light in it
+double gap        = 0.010;   // mm of air between fibre end and sensor window; 0 = full contact    (ASSUMED)
+double reflect    = 0.20;    // share of light the unpowered silicon reflects, like a mirror       (ASSUMED)
+double window     = 0.30;    // mm, thickness of the sensor window                                 (ASSUMED)
+double windowN    = 1.57;    // its refractive index: silicone, Hamamatsu S14160 data sheet        (ASSUMED the same)
+double sensorXY   = 3.0;     // mm, width of one sensor
+double length     = 0;       // mm, fibre length, sticking out equally at both ends; 0 = ends at the Tyvek wrap
+// These act only with downstream=1 or upstream=1, except length. Not included: the few cells a particle
+// fires by crossing the silicon itself, and light the powered silicon reflects.
+double fibreEnd   = 0;       // z of the downstream fibre ends, filled in by the geometry
+
 } // namespace cfg
 // ---------------------------------------------------------------------------
 
 // Per-event totals, filled by the stepping action.
 struct EventData {
     double edepLYSO = 0, edepW = 0, edepTotal = 0, npe = 0;
-    std::vector<double> photonTime, photonFibre;
+    std::vector<double> photonTime, photonFibre, photonOrigin;
     void clear() { edepLYSO = edepW = edepTotal = npe = 0;
-                   photonTime.clear(); photonFibre.clear(); }
+                   photonTime.clear(); photonFibre.clear(); photonOrigin.clear(); }
 };
 static G4ThreadLocal EventData* gEvt = nullptr;
 
@@ -200,7 +219,10 @@ public:
 
         // ---- four fibres: quartz, with a shifter segment at shower depth ----
         // They pass through the end sheets, so the sensors sit just outside the wrap.
-        const double front = -half - tyv, back = +half + tyv;
+        const double extra = cfg::length > 0 ? (cfg::length*mm - 2*(half + tyv))/2 : 0;   // sticking out, each end
+        if (extra < 0) G4Exception("Detector", "length", FatalException, "length is shorter than the module");
+        const double front = -half - tyv - extra, back = +half + tyv + extra;
+        cfg::fibreEnd = back;
         const double wLo = -half + (cfg::wlsDepth - cfg::wlsLen/2)*mm;
         const double wHi = -half + (cfg::wlsDepth + cfg::wlsLen/2)*mm;
         auto upLV  = new G4LogicalVolume(new G4Tubs("u",0,cfg::fibreR*mm,(wLo-front)/2,0,360*deg), quartz, "FibreUp");
@@ -214,7 +236,34 @@ public:
             new G4PVPlacement(nullptr, p+G4ThreeVector(0,0,(front+wLo)/2), upLV,  "FibreUp", worldLV, false, k);
             new G4PVPlacement(nullptr, p+G4ThreeVector(0,0,(wHi+back)/2),  dnLV,  "FibreDn", worldLV, false, k);
             new G4PVPlacement(nullptr, p+G4ThreeVector(0,0,(wLo+wHi)/2),   wlsLV, "WLS",     worldLV, false, k);
+            if (!cfg::upstream)
             new G4PVPlacement(nullptr, p+G4ThreeVector(0,0,front-pdHz),    pdLV,  "Sensor",  worldLV, false, k);
+        }
+
+        // ---- sensors with a window: fibre end, thin air gap, window, silicon ----
+        auto clear = G4Material::GetMaterial("Window");
+        const double hS = cfg::sensorXY/2*mm, hW = cfg::window/2*mm, g = cfg::gap*mm;
+        auto winBox = new G4Box("win", hS, hS, hW), siBox = new G4Box("si", hS, hS, pdHz);
+        if (cfg::downstream) {
+            auto winLV = new G4LogicalVolume(winBox, clear, "DnWindow");
+            auto siLV  = new G4LogicalVolume(siBox,  silic, "DnSilicon");
+            auto mirror = new G4OpticalSurface("SiliconSurface", unified, polished, dielectric_metal);
+            auto table  = new G4MaterialPropertiesTable();
+            table->AddProperty("REFLECTIVITY", std::vector<double>{1.0*eV, 7.0*eV}, std::vector<double>(2, cfg::reflect));
+            mirror->SetMaterialPropertiesTable(table);
+            new G4LogicalSkinSurface("SiliconSkin", siLV, mirror);
+            for (int k = 0; k < 4; ++k) {
+                new G4PVPlacement(nullptr, fibrePos[k]+G4ThreeVector(0,0,back+g+hW),          winLV, "DnWindow",  worldLV, false, k);
+                new G4PVPlacement(nullptr, fibrePos[k]+G4ThreeVector(0,0,back+g+2*hW+pdHz),   siLV,  "DnSilicon", worldLV, false, k);
+            }
+        }
+        if (cfg::upstream) {
+            auto winLV = new G4LogicalVolume(winBox, clear, "UpWindow");
+            auto siLV  = new G4LogicalVolume(siBox,  silic, "Sensor");
+            for (int k = 0; k < 4; ++k) {
+                new G4PVPlacement(nullptr, fibrePos[k]+G4ThreeVector(0,0,front-g-hW),         winLV, "UpWindow",  worldLV, false, k);
+                new G4PVPlacement(nullptr, fibrePos[k]+G4ThreeVector(0,0,front-g-2*hW-pdHz),  siLV,  "Sensor",    worldLV, false, k);
+            }
         }
         return worldPV;
     }
@@ -237,6 +286,10 @@ private:
         auto tyvek = new G4Material("Tyvek", 0.38*g/cm3, 2);       // polyethylene fibres, (CH2)n
         tyvek->AddElement(C,1); tyvek->AddElement(H,2);
 
+        auto win = new G4Material("Window", 1.05*g/cm3, 4);        // silicone resin over the sensor
+        win->AddElement(Si,0.379); win->AddElement(O,0.216);
+        win->AddElement(C,0.324);  win->AddElement(H,0.081);
+
         // Photon energies: 1.55 eV = 800 nm (red) up to 3.54 eV = 350 nm (near UV).
         const std::vector<double> E = {1.55*eV, 2.07*eV, 2.48*eV, 2.76*eV, 3.10*eV, 3.54*eV};
 
@@ -248,6 +301,11 @@ private:
         q->AddProperty("RINDEX",    E, {1.455,1.459,1.462,1.466,1.470,1.477});
         q->AddProperty("ABSLENGTH", E, std::vector<double>(6, 10.*m));
         G4Material::GetMaterial("G4_SILICON_DIOXIDE")->SetMaterialPropertiesTable(q);
+
+        auto n = new G4MaterialPropertiesTable();
+        n->AddProperty("RINDEX",    E, std::vector<double>(6, cfg::windowN));
+        n->AddProperty("ABSLENGTH", E, std::vector<double>(6, 1.*m));
+        win->SetMaterialPropertiesTable(n);
 
         auto y = new G4MaterialPropertiesTable();                   // LYSO:Ce: scintillates blue
         y->AddProperty("RINDEX",    E, {1.78,1.79,1.80,1.81,1.82,1.85});
@@ -332,10 +390,15 @@ public:
 
         if (tr->GetDefinition() == G4OpticalPhoton::Definition()) {
             auto post = step->GetPostStepPoint()->GetTouchableHandle()->GetVolume();
+            if (tr->GetCurrentStepNumber() == 1) fTurned = false;       // a new photon
+            if (step->GetPostStepPoint()->GetPosition().z() > cfg::fibreEnd - 1e-6*mm) fTurned = true;
             if (post && post->GetLogicalVolume()->GetName() == "Sensor") {
                 gEvt->npe += cfg::sensorPDE/cfg::lightFraction;
                 gEvt->photonTime.push_back(tr->GetGlobalTime()/ns);
                 gEvt->photonFibre.push_back(post->GetCopyNo());
+                const bool cherenkov = tr->GetCreatorProcess()->GetProcessName() == "Cerenkov";
+                const bool inWindow  = tr->GetLogicalVolumeAtVertex()->GetName() == "UpWindow";
+                gEvt->photonOrigin.push_back((cherenkov ? (inWindow ? 2 : 1) : 0) + (fTurned ? 10 : 0));
                 tr->SetTrackStatus(fStopAndKill);
             }
             return;
@@ -353,6 +416,8 @@ public:
         if      (vn == "LYSO") gEvt->edepLYSO += e;
         else if (vn == "W")    gEvt->edepW    += e;
     }
+private:
+    bool fTurned = false;     // has this photon been to the downstream end of a fibre?
 };
 
 // ---------------------------------------------------------------------------
@@ -394,6 +459,8 @@ public:
         an->CreateNtupleDColumn("y");
         an->CreateNtupleDColumn("photonTime", gEvt->photonTime);   // ns, one entry per photon followed to a sensor
         an->CreateNtupleDColumn("photonFibre", gEvt->photonFibre); // which fibre, 0-3
+        an->CreateNtupleDColumn("photonOrigin", gEvt->photonOrigin); // 0 shifted, 1 Cherenkov, 2 Cherenkov in an upstream
+                                                                     // sensor window; +10 = came back from the downstream end
         an->FinishNtuple();
     }
     void BeginOfRunAction(const G4Run*) override { G4AnalysisManager::Instance()->OpenFile(); }
@@ -414,6 +481,19 @@ public:
 
 // ---------------------------------------------------------------------------
 int main(int argc, char** argv) {
+    // name=value settings for the fibre ends are taken out first; the rest keep their order
+    std::map<std::string, double*> named = {{"downstream", &cfg::downstream}, {"upstream", &cfg::upstream}, {"gap", &cfg::gap},
+        {"reflect", &cfg::reflect}, {"window", &cfg::window}, {"sensor", &cfg::sensorXY}, {"length", &cfg::length}};
+    int kept = 1;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i]; const size_t eq = a.find('=');
+        if (eq == std::string::npos) { argv[kept++] = argv[i]; continue; }
+        if (!named.count(a.substr(0, eq))) { G4cerr << "Unknown setting: " << a << G4endl; return 1; }
+        *named[a.substr(0, eq)] = std::stod(a.substr(eq + 1));
+    }
+    argc = kept;
+    G4cout << "FIBRE ENDS: downstream sensors " << cfg::downstream << ", upstream window " << cfg::upstream << ", air gap " << cfg::gap
+           << " mm, silicon reflects " << cfg::reflect << ", window " << cfg::window << " mm, fibre length " << cfg::length << " mm (0 = to the wrap)" << G4endl;
     if (argc > 2) cfg::lightFraction = std::stod(argv[2]);
     if (argc > 3) cfg::wlsDepth      = std::stod(argv[3]);
     if (argc > 4) cfg::tyvekRefl     = std::stod(argv[4]);
