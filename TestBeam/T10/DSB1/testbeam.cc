@@ -59,6 +59,12 @@
 #include <vector>
 #include <string>
 #include <map>
+#ifdef VIEWER                 // only for looking at the model: cmake -DVIEWER=ON (see view_module.mac)
+#include "G4UIExecutive.hh"
+#include "G4VisExecutive.hh"
+#include "G4VisAttributes.hh"
+#include "G4LogicalVolumeStore.hh"
+#endif
 #include <cmath>
 
 // ---------------------------------------------------------------------------
@@ -126,7 +132,22 @@ double reflect    = 0.20;    // share of light the unpowered silicon reflects, l
 double window     = 0.30;    // mm, thickness of the sensor window                                 (ASSUMED)
 double windowN    = 1.57;    // its refractive index: silicone, Hamamatsu S14160 data sheet        (ASSUMED the same)
 double sensorXY   = 3.0;     // mm, width of one sensor
+double aimX = 0, aimY = 0;   // mm, moves the beam sideways: x=3.5 y=3.5 aims at one capillary
+double windowOnly = 0;       // 1 = follow only light made in the upstream windows: seconds instead of hours, for sensor hits alone
 double length     = 0;       // mm, fibre length, sticking out equally at both ends; 0 = ends at the Tyvek wrap
+// Material in the beam in front of the module, after the last magnet. Switched on with beamline=1.
+// Amounts: arXiv 2507.02567, Sec. 1. Order and spacing: its Fig. 1. "distance" is NOT in our notes (ASSUMED).
+//   1.8 % X0 of windows, short air gaps and fibre detector  (all put at the start: ASSUMED)
+//   scintillator S0, 1 % | first Cherenkov counter: aluminium windows 2 x 1.6 %, 3.63 m of CO2
+//   second Cherenkov counter: 3.25 m of CO2 | scintillator S1, 1 % | air, "distance" metres | module
+// S0 to S1 is 8.17 m. The mirrors in the counters are not in that list, so they are left out here too.
+double beamline   = 0;       // 1 = put this material in; the beam then starts in front of it
+double distance   = 5;       // m of air from S1 to the front of the module                        (ASSUMED)
+double gas        = 0.4;     // bar of CO2 in both counters: 1.3 at 3 GeV, 0.4 at 5, 0.2 at 7, 0.15 at 9, 0.06 at 11
+double thick      = 1;       // multiplies all the solid material, to see how the result depends on it
+double slabXY     = 150;     // mm, half-width of that material; larger only to see it better in the viewer
+double stopFront  = 0;       // 1 = stop everything at the front of the module: only the material is simulated
+double frontZ     = 0;       // z of the plane where arriving particles are written down, filled in by the geometry
 // These act only with downstream=1 or upstream=1, except length. Not included: the few cells a particle
 // fires by crossing the silicon itself, and light the powered silicon reflects.
 double fibreEnd   = 0;       // z of the downstream fibre ends, filled in by the geometry
@@ -137,9 +158,10 @@ double fibreEnd   = 0;       // z of the downstream fibre ends, filled in by the
 // Per-event totals, filled by the stepping action.
 struct EventData {
     double edepLYSO = 0, edepW = 0, edepTotal = 0, npe = 0;
-    std::vector<double> photonTime, photonFibre, photonOrigin;
+    std::vector<double> photonTime, photonFibre, photonOrigin, frontE, frontX, frontY, frontPdg;
     void clear() { edepLYSO = edepW = edepTotal = npe = 0;
-                   photonTime.clear(); photonFibre.clear(); photonOrigin.clear(); }
+                   photonTime.clear(); photonFibre.clear(); photonOrigin.clear();
+                   frontE.clear(); frontX.clear(); frontY.clear(); frontPdg.clear(); }
 };
 static G4ThreadLocal EventData* gEvt = nullptr;
 
@@ -158,8 +180,13 @@ public:
         auto silic  = G4Material::GetMaterial("G4_Si");
         auto tyvek  = G4Material::GetMaterial("Tyvek");
 
+        // The air around the module is a box of its own. With beamline=1 it sits in a much longer hall: one long box for
+        // everything makes Geant4 search for the plates in coarse steps, and following the light then takes about 3 times longer.
         auto worldLV = new G4LogicalVolume(new G4Box("World", 50.*mm, 50.*mm, 300.*mm), air, "World");
-        auto worldPV = new G4PVPlacement(nullptr, {}, worldLV, "World", nullptr, false, 0);
+        G4LogicalVolume* hallLV = worldLV;
+        if (cfg::beamline) hallLV = new G4LogicalVolume(new G4Box("Hall", (cfg::slabXY + 50.)*mm, (cfg::slabXY + 50.)*mm, (cfg::distance + 9.5)*m), air, "Hall");
+        if (cfg::beamline) new G4PVPlacement(nullptr, {}, worldLV, "World", hallLV, false, 0);
+        auto worldPV = new G4PVPlacement(nullptr, {}, hallLV, cfg::beamline ? "Hall" : "World", nullptr, false, 0);
 
         const double hXY = cfg::tileXY/2.*mm, c = cfg::cornerOff*mm;
         const G4ThreeVector fibrePos[4] = {{+c,+c,0},{+c,-c,0},{-c,+c,0},{-c,-c,0}};
@@ -240,6 +267,28 @@ public:
             new G4PVPlacement(nullptr, p+G4ThreeVector(0,0,front-pdHz),    pdLV,  "Sensor",  worldLV, false, k);
         }
 
+        // ---- material in the beam ----
+        cfg::frontZ = front - 5.*mm;                          // just in front of the upstream sensors
+        if (cfg::beamline) {
+            const double s1 = cfg::frontZ - cfg::distance*m, s0 = s1 - 8.17*m;
+            auto slab = [&](const char* name, double x0, const char* material, double at) {      // x0: share of a radiation length
+                auto mat = G4Material::GetMaterial(material); const double t = x0*cfg::thick*mat->GetRadlen();
+                auto lv = new G4LogicalVolume(new G4Box(name, cfg::slabXY*mm, cfg::slabXY*mm, t/2), mat, name);
+                new G4PVPlacement(nullptr, {0,0,at}, lv, name, hallLV, false, 0);
+                G4cout << "BEAMLINE: " << name << " " << 100*x0*cfg::thick << " % X0, " << t/mm << " mm of " << material
+                       << ", " << (cfg::frontZ - at)/m << " m before the module" << G4endl; };
+            auto counter = [&](const char* name, double from, double len) {
+                auto lv = new G4LogicalVolume(new G4Box(name, cfg::slabXY*mm, cfg::slabXY*mm, len/2), G4Material::GetMaterial("Co2"), name);
+                new G4PVPlacement(nullptr, {0,0,from + len/2}, lv, name, hallLV, false, 0);
+                G4cout << "BEAMLINE: " << name << " gas " << 100*len/G4Material::GetMaterial("Co2")->GetRadlen() << " % X0" << G4endl; };
+            slab("Other", 0.018, "G4_Al", s0 - 50.*mm);
+            slab("S0", 0.010, "G4_POLYSTYRENE", s0);
+            const double c0 = s0 + 0.40*m, c1 = s1 - 0.40*m - 3.25*m;
+            slab("C0in", 0.016, "G4_Al", c0 - 5.*mm); counter("C0", c0, 3.63*m); slab("C0out", 0.016, "G4_Al", c0 + 3.63*m + 5.*mm);
+            counter("C1", c1, 3.25*m);
+            slab("S1", 0.010, "G4_POLYSTYRENE", s1);
+        }
+
         // ---- sensors with a window: fibre end, thin air gap, window, silicon ----
         auto clear = G4Material::GetMaterial("Window");
         const double hS = cfg::sensorXY/2*mm, hW = cfg::window/2*mm, g = cfg::gap*mm;
@@ -265,13 +314,26 @@ public:
                 new G4PVPlacement(nullptr, fibrePos[k]+G4ThreeVector(0,0,front-g-2*hW-pdHz),  siLV,  "Sensor",    worldLV, false, k);
             }
         }
+#ifdef VIEWER
+        // colours: red, green, blue, how solid
+        const std::map<std::string, G4Colour> colours = {
+            {"LYSO", {0.2,0.7,1.0,0.22}}, {"W", {0.35,0.35,0.4,0.18}}, {"FibreUp", {0.75,0.9,1.0,0.5}}, {"FibreDn", {0.75,0.9,1.0,0.5}}, {"WLS", {0.1,0.9,0.1,1}},
+            {"Sensor", {1.0,0.1,0.1,1}}, {"UpWindow", {0.2,0.6,1.0,0.35}}, {"DnSilicon", {1.0,0.55,0.0,1}}, {"DnWindow", {0.2,0.6,1.0,0.35}},
+            {"S0", {1.0,0.85,0.0,1}}, {"S1", {1.0,0.85,0.0,1}}, {"C0", {0.7,0.4,1.0,0.6}}, {"C1", {0.7,0.4,1.0,0.6}},
+            {"C0in", {0.8,0.8,0.8,1}}, {"C0out", {0.8,0.8,0.8,1}}, {"Other", {0.6,0.6,0.6,1}}};
+        for (auto lv : *G4LogicalVolumeStore::GetInstance()) {
+            auto c = colours.find(lv->GetName());
+            if (c == colours.end()) { lv->SetVisAttributes(G4VisAttributes::GetInvisible()); continue; }   // air and Tyvek are not drawn
+            auto look = new G4VisAttributes(c->second); look->SetForceSolid(true); lv->SetVisAttributes(look);
+        }
+#endif
         return worldPV;
     }
 
 private:
     void Materials() {
         auto nist = G4NistManager::Instance();
-        for (const char* n : {"G4_AIR","G4_W","G4_Si","G4_SILICON_DIOXIDE"}) nist->FindOrBuildMaterial(n);
+        for (const char* n : {"G4_AIR","G4_W","G4_Si","G4_SILICON_DIOXIDE","G4_Al","G4_POLYSTYRENE"}) nist->FindOrBuildMaterial(n);
         auto O  = nist->FindOrBuildElement("O");  auto Si = nist->FindOrBuildElement("Si");
         auto C  = nist->FindOrBuildElement("C");  auto H  = nist->FindOrBuildElement("H");
         auto Lu = nist->FindOrBuildElement("Lu"); auto Y  = nist->FindOrBuildElement("Y");
@@ -285,6 +347,9 @@ private:
 
         auto tyvek = new G4Material("Tyvek", 0.38*g/cm3, 2);       // polyethylene fibres, (CH2)n
         tyvek->AddElement(C,1); tyvek->AddElement(H,2);
+
+        auto co2 = new G4Material("Co2", 1.84*mg/cm3*std::max(cfg::gas, 1e-3), 2, kStateGas, 293.*kelvin, std::max(cfg::gas, 1e-3)*bar);
+        co2->AddElement(C,1); co2->AddElement(O,2);
 
         auto win = new G4Material("Window", 1.05*g/cm3, 4);        // silicone resin over the sensor
         win->AddElement(Si,0.379); win->AddElement(O,0.216);
@@ -353,11 +418,12 @@ public:
     }
     ~Beam() override { delete fGun; }
     void GeneratePrimaries(G4Event* e) override {
-        if (cfg::beamSigma > 0) fGun->SetParticlePosition({G4RandGauss::shoot(0., cfg::beamSigma)*mm,
-                                   G4RandGauss::shoot(0., cfg::beamSigma)*mm, cfg::beamStartZ*mm});
-        else fGun->SetParticlePosition({(2*G4UniformRand() - 1)*cfg::beamHalf*mm,
-                                   (2*G4UniformRand() - 1)*cfg::beamHalf*mm,
-                                   cfg::beamStartZ*mm});
+        const double startZ = cfg::beamline ? cfg::frontZ - (cfg::distance + 8.4)*m : cfg::beamStartZ*mm;
+        if (cfg::beamSigma > 0) fGun->SetParticlePosition({(cfg::aimX + G4RandGauss::shoot(0., cfg::beamSigma))*mm,
+                                   (cfg::aimY + G4RandGauss::shoot(0., cfg::beamSigma))*mm, startZ});
+        else fGun->SetParticlePosition({(cfg::aimX + (2*G4UniformRand() - 1)*cfg::beamHalf)*mm,
+                                   (cfg::aimY + (2*G4UniformRand() - 1)*cfg::beamHalf)*mm,
+                                   startZ});
         fGun->GeneratePrimaryVertex(e);
     }
 private:
@@ -371,6 +437,8 @@ private:
 class Stacking : public G4UserStackingAction {
 public:
     G4ClassificationOfNewTrack ClassifyNewTrack(const G4Track* t) override {
+        if (cfg::windowOnly && t->GetDefinition() == G4OpticalPhoton::Definition() && t->GetVolume()
+            && t->GetVolume()->GetLogicalVolume()->GetName() != "UpWindow") return fKill;
         if (t->GetDefinition() == G4OpticalPhoton::Definition() && t->GetCreatorProcess()
             && t->GetCreatorProcess()->GetProcessName() == "Cerenkov"
             && G4UniformRand() > cfg::lightFraction) return fKill;
@@ -403,6 +471,19 @@ public:
             }
             return;
         }
+        // Everything arriving at the front of the module, above 10 MeV: with the beam material switched on
+        if (cfg::beamline) {
+            const auto a = step->GetPreStepPoint()->GetPosition(), b = step->GetPostStepPoint()->GetPosition();
+            if (a.z() < cfg::frontZ && b.z() >= cfg::frontZ) {
+                const double f = (cfg::frontZ - a.z())/(b.z() - a.z());
+                if (step->GetPostStepPoint()->GetKineticEnergy() > 10*MeV) {
+                    gEvt->frontE.push_back(step->GetPostStepPoint()->GetKineticEnergy()/GeV);
+                    gEvt->frontX.push_back((a.x() + f*(b.x() - a.x()))/mm); gEvt->frontY.push_back((a.y() + f*(b.y() - a.y()))/mm);
+                    gEvt->frontPdg.push_back(tr->GetDefinition()->GetPDGEncoding());
+                }
+                if (cfg::stopFront) { tr->SetTrackStatus(fStopAndKill); return; }
+            }
+        }
         // Where the energy goes. The LYSO is the ACTIVE medium -- the only part
         // that makes light -- but the tungsten is where most of the shower
         // actually develops, so counting only the LYSO shows roughly a tenth of
@@ -411,7 +492,7 @@ public:
         const double e = step->GetTotalEnergyDeposit();
         if (e <= 0) return;
         const G4String& vn = pre->GetLogicalVolume()->GetName();
-        if (vn == "World") return;                    // the surrounding air
+        if (vn == "World" || vn == "Hall" || (cfg::beamline && step->GetPreStepPoint()->GetPosition().z() < cfg::frontZ)) return;   // air, and material in the beam
         gEvt->edepTotal += e;
         if      (vn == "LYSO") gEvt->edepLYSO += e;
         else if (vn == "W")    gEvt->edepW    += e;
@@ -461,6 +542,10 @@ public:
         an->CreateNtupleDColumn("photonFibre", gEvt->photonFibre); // which fibre, 0-3
         an->CreateNtupleDColumn("photonOrigin", gEvt->photonOrigin); // 0 shifted, 1 Cherenkov, 2 Cherenkov in an upstream
                                                                      // sensor window; +10 = came back from the downstream end
+        an->CreateNtupleDColumn("frontE", gEvt->frontE);     // GeV, particles arriving at the module (beamline=1 only)
+        an->CreateNtupleDColumn("frontX", gEvt->frontX);     // mm
+        an->CreateNtupleDColumn("frontY", gEvt->frontY);
+        an->CreateNtupleDColumn("frontPdg", gEvt->frontPdg); // 11 electron, 22 photon
         an->FinishNtuple();
     }
     void BeginOfRunAction(const G4Run*) override { G4AnalysisManager::Instance()->OpenFile(); }
@@ -483,7 +568,8 @@ public:
 int main(int argc, char** argv) {
     // name=value settings for the fibre ends are taken out first; the rest keep their order
     std::map<std::string, double*> named = {{"downstream", &cfg::downstream}, {"upstream", &cfg::upstream}, {"gap", &cfg::gap},
-        {"reflect", &cfg::reflect}, {"window", &cfg::window}, {"sensor", &cfg::sensorXY}, {"length", &cfg::length}};
+        {"reflect", &cfg::reflect}, {"window", &cfg::window}, {"index", &cfg::windowN}, {"sensor", &cfg::sensorXY}, {"length", &cfg::length}, {"beamline", &cfg::beamline}, {"distance", &cfg::distance}, {"gas", &cfg::gas},
+        {"thick", &cfg::thick}, {"wide", &cfg::slabXY}, {"stop", &cfg::stopFront}, {"x", &cfg::aimX}, {"y", &cfg::aimY}, {"only", &cfg::windowOnly}};
     int kept = 1;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i]; const size_t eq = a.find('=');
@@ -493,7 +579,7 @@ int main(int argc, char** argv) {
     }
     argc = kept;
     G4cout << "FIBRE ENDS: downstream sensors " << cfg::downstream << ", upstream window " << cfg::upstream << ", air gap " << cfg::gap
-           << " mm, silicon reflects " << cfg::reflect << ", window " << cfg::window << " mm, fibre length " << cfg::length << " mm (0 = to the wrap)" << G4endl;
+           << " mm, silicon reflects " << cfg::reflect << ", window " << cfg::window << " mm, index " << cfg::windowN << ", sensor " << cfg::sensorXY << " mm, fibre length " << cfg::length << " mm (0 = to the wrap)" << G4endl;
     if (argc > 2) cfg::lightFraction = std::stod(argv[2]);
     if (argc > 3) cfg::wlsDepth      = std::stod(argv[3]);
     if (argc > 4) cfg::tyvekRefl     = std::stod(argv[4]);
@@ -509,6 +595,12 @@ int main(int argc, char** argv) {
     phys->RegisterPhysics(new G4OpticalPhysics);             // scintillation, WLS, boundaries
     rm->SetUserInitialization(phys);
     rm->SetUserInitialization(new Actions);
+#ifdef VIEWER
+    auto* window = new G4UIExecutive(argc, argv);
+    auto* vis = new G4VisExecutive("quiet"); vis->Initialize();
+    G4UImanager::GetUIpointer()->ApplyCommand(G4String("/control/execute ") + argv[1]);
+    window->SessionStart(); delete window; delete vis; delete rm; return 0;
+#endif
     G4UImanager::GetUIpointer()->ApplyCommand(
         G4String("/control/execute ") + (argc > 1 ? argv[1] : "run.mac"));
     delete rm;

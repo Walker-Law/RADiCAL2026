@@ -1,0 +1,31 @@
+# view_module.mac - the whole T10 DSB1 module, with one 1 GeV electron shower and a few of its light rays (green).
+# light blue plates LYSO, grey plates tungsten, pale rods capillaries, bright green filament, red upstream SiPM, orange unpowered downstream SiPM
+# Drag to turn, scroll to zoom. Another shower: type  /run/beamOn 1
+/run/initialize
+/vis/open OGL 1200x800
+/vis/viewer/set/autoRefresh false
+/vis/viewer/set/background 1 1 1
+/vis/viewer/set/lightsMove camera
+/vis/drawVolume
+/vis/viewer/set/hiddenMarker true
+/vis/viewer/set/lineSegmentsPerCircle 60
+/vis/scene/add/trajectories smooth
+/vis/modeling/trajectories/create/drawByParticleID
+/vis/modeling/trajectories/drawByParticleID-0/set e- blue
+/vis/modeling/trajectories/drawByParticleID-0/set e+ blue
+/vis/modeling/trajectories/drawByParticleID-0/set mu- blue
+/vis/modeling/trajectories/drawByParticleID-0/set gamma grey
+/vis/modeling/trajectories/drawByParticleID-0/set opticalphoton green
+/vis/scene/endOfEventAction accumulate 5
+/vis/viewer/set/viewpointThetaPhi 80 215
+/vis/viewer/set/upVector 0 1 0
+/vis/viewer/zoom 1.25
+/vis/filtering/trajectories/create/particleFilter
+/vis/filtering/trajectories/particleFilter-0/add opticalphoton
+/vis/filtering/trajectories/particleFilter-0/add e-
+/vis/filtering/trajectories/particleFilter-0/add e+
+/vis/viewer/set/autoRefresh true
+/vis/viewer/flush
+/gun/particle e-
+/gun/momentumAmp 1 GeV
+/run/beamOn 1

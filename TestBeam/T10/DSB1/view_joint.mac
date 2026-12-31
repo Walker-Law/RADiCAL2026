@@ -1,0 +1,28 @@
+# view_joint.mac - close-up of one capillary (pale blue) against its SiPM: glass cover (blue), then silicon (red).
+# A muon (blue line) crosses the SiPM from behind; green = the light it makes in the glass. The air gap of 0.01 mm is the thin line
+# between glass and capillary: scroll in to see it. Another muon: type  /run/beamOn 1
+/run/initialize
+/vis/open OGL 1200x800
+/vis/viewer/set/autoRefresh false
+/vis/viewer/set/background 1 1 1
+/vis/viewer/set/lightsMove camera
+/vis/drawVolume
+/vis/viewer/set/hiddenMarker true
+/vis/viewer/set/lineSegmentsPerCircle 60
+/vis/scene/add/trajectories smooth
+/vis/modeling/trajectories/create/drawByParticleID
+/vis/modeling/trajectories/drawByParticleID-0/set e- blue
+/vis/modeling/trajectories/drawByParticleID-0/set e+ blue
+/vis/modeling/trajectories/drawByParticleID-0/set mu- blue
+/vis/modeling/trajectories/drawByParticleID-0/set gamma grey
+/vis/modeling/trajectories/drawByParticleID-0/set opticalphoton green
+/vis/scene/endOfEventAction accumulate 5
+/vis/viewer/set/upVector 0 1 0
+/vis/viewer/set/viewpointThetaPhi 90 180
+/vis/viewer/set/targetPoint 3.5 3.5 -91.6 mm
+/vis/viewer/zoomTo 150
+/vis/viewer/set/autoRefresh true
+/vis/viewer/flush
+/gun/particle mu-
+/gun/momentumAmp 5 GeV
+/run/beamOn 1
