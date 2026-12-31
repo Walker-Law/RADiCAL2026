@@ -54,6 +54,7 @@
 #include "G4AnalysisManager.hh"
 #include "FTFP_BERT.hh"
 #include "G4OpticalPhysics.hh"
+#include "G4OpticalParameters.hh"
 #include "G4EmStandardPhysics_option4.hh"
 #include "Randomize.hh"
 #include <vector>
@@ -593,6 +594,8 @@ int main(int argc, char** argv) {
     auto* phys = new FTFP_BERT;
     phys->ReplacePhysics(new G4EmStandardPhysics_option4);   // better low-energy EM
     phys->RegisterPhysics(new G4OpticalPhysics);             // scintillation, WLS, boundaries
+    // Without this line Geant4 delays every shifted photon by exactly the decay time, instead of by a random decay.
+    G4OpticalParameters::Instance()->SetWLSTimeProfile("exponential");
     rm->SetUserInitialization(phys);
     rm->SetUserInitialization(new Actions);
 #ifdef VIEWER
