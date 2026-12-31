@@ -1,5 +1,9 @@
 # RADiCAL2026
 
+> **Simulated timing results from before 31 December 2026 are not valid.** The models delayed every photon
+> shifted by the filament by exactly the decay time instead of by a random decay. The code is fixed, but the
+> studies in `simulations/` have not been rerun. Energy, light yield and position are not affected.
+
 Research Geant4 simulation repository for the RADiCAL project.
 Based on [[1]](https://arxiv.org/abs/2303.05580) and [[2]](https://arxiv.org/abs/2401.01747).
 
