@@ -1,3 +1,13 @@
+> # DO NOT USE THE SIMULATED TIMING RESULTS BELOW: MADE WITH A FIXED DELAY
+>
+> Until 31 December 2026 this model delayed every photon shifted by the filament by exactly the decay
+> time, instead of by a random decay (Geant4's default, which nobody had changed). Every simulated time and
+> timing resolution quoted here comes from before the fix.
+> The code is fixed now, but nothing has been rerun, and the saved outputs are the old ones.
+> On the T10 DSB1 data the same mistake made the simulated timing resolution about two times too good.
+> Not affected: energy resolution, light yield, position, and all measured data.
+> Affected entries are marked [FIXED DELAY]. First-photon numbers that are pure Cherenkov light are not affected.
+
 # RADiCAL roadmap — toward <10 ps, <10% σ_E/E, 1 mm position
 *Rewritten 2026-08-02, continuously updated since. Every number is measured
 from data on disk — sources noted inline. Supersedes the 2026-07-30 version
@@ -5,7 +15,7 @@ from data on disk — sources noted inline. Supersedes the 2026-07-30 version
 
 **HEADLINE (updated 2026-08-16):**
 
-> **Timing, realizable estimator:** under the electronics-free **5% constant fraction discriminator**
+> **[FIXED DELAY: timing not valid] Timing, realizable estimator:** under the electronics-free **5% constant fraction discriminator**
 > (`dTcfd`) the light-transport resolution at 120 GeV, true light, is
 > **≈ 28 ps** (direct f=0.5 point 28.2 ± 1.8 ps; ladder extrapolation
 > 27.1 ± 2.5 ps; turnover floor B = 20.4 ± 5.8 ps, χ²/ndf = 0.42).
@@ -42,7 +52,7 @@ from data on disk — sources noted inline. Supersedes the 2026-07-30 version
 > correction (Discovery 7 hardware, run 2026-08-03) brings σ_E/E at 120 GeV from
 > 11.67% → **6.03%**, and every energy 10–120 GeV lands at 6.0–9.5%.
 >
-> **Most defensible single number:** 25 GeV at f = 1.0 — TRUE light, zero
+> **[FIXED DELAY: timing not valid] Most defensible single number:** 25 GeV at f = 1.0 — TRUE light, zero
 > thinning, zero extrapolation — **σ_t = 35.5 ± 1.9 ps** (5% constant fraction discriminator, fiducial;
 > the 34.5 ± 2.2 first quoted came from `scan.C` before its binning fix, Discovery 13).
 
@@ -74,7 +84,7 @@ independent check contradicts it) — Gap A9/A9b.
 | **fscan25, 25 GeV, f=0.01/0.1/0.5** | 500/500/250 | on Mac — **DONE 08-19**: timing-vs-f trend as expected, but the dispersion re-check contradicts Discovery 17 (Discovery 18) — Gap A9's effect is unconfirmed, not closed |
 | archives | — | 5k SIMPLE, 10k 3-branch, DSB+firstsim frozen in `archive/` |
 
-**Production reference (15k, fiducial, dTwls):** σ_t = 26.2 ± 0.4 ps @120 GeV
+**[FIXED DELAY: timing not valid] Production reference (15k, fiducial, dTwls):** σ_t = 26.2 ± 0.4 ps @120 GeV
 (at f=1e-2); σ_E/E = 46.9%/√E ⊕ 7.82% (fit ≤50 GeV), best **10.56% @100 GeV**,
 11.03% @120; 100% timing efficiency; σ_x ≈ 0.33 mm @120 GeV (probe).
 
@@ -98,13 +108,13 @@ photons are prompt Cherenkov arriving ~10 ns early; at f=1e-2 whether a corner
 catches one is a coin flip → 5-spike comb. Fixed by the process-tagged
 `dTwls` estimator + a multi-modality guard.
 
-**Discovery 3. Wrap verdict (valid, both axes).** Tyvek on 4 side faces: **+133–137%
+**Discovery 3. [FIXED DELAY: timing not valid] Wrap verdict (valid, both axes).** Tyvek on 4 side faces: **+133–137%
 light**, **σ_t −12% to −31%**, energy resolution unchanged (±1.5%).
 
 **Discovery 4. Position goal effectively met.** σ_x = 0.61/0.38/0.33 mm at 10/50/120 GeV
 *at 1% light* — 3× under the 1 mm goal, and it only improves with more light.
 
-**Discovery 5. First-photon timing does NOT obey 1/√N — it beats it.** The σ_t²=A²/f+B²
+**Discovery 5. [FIXED DELAY: timing not valid] First-photon timing does NOT obey 1/√N — it beats it.** The σ_t²=A²/f+B²
 model was rejected outright (χ²/ndf 30, 23): σ_t·√f *fell* monotonically,
 impossible for that model with any B²≥0. Cause: `dTwls` is a **minimum** of N
 photon times — an order statistic, not a mean. Measured exponent **q = 1.41 ±
@@ -120,14 +130,14 @@ optical model is not obviously over-collecting.
 ratio depth-proxy automatically. **Never run in production** — that is D-tier
 work now queued (Section 4 Run D).
 
-**Discovery 8. THE FLOOR, MEASURED — since superseded by Discovery 11 (the number was
+**Discovery 8. [FIXED DELAY: timing not valid] THE FLOOR, MEASURED — since superseded by Discovery 11 (the number was
 estimator-specific, not physical).** Once rungs existed on *both* sides of the σ_t·√f
 minimum, the 3-parameter model σ_t = √(C·f^−q + B²) became identifiable:
 **B = 8.24 ± 0.61 ps at 120 GeV, χ²/ndf = 2.71.** Before the turnover existed
 the same fit was degenerate (χ²/ndf 8–13). The fit is now in `lightscan.C`,
 guarded so it only speaks with ≥2 confirmed rises AND χ²/ndf < 5.
 
-**Discovery 9. A fixed-binning bug nearly faked a result.** The 200-event emergency rung
+**Discovery 9. [FIXED DELAY: timing not valid] A fixed-binning bug nearly faked a result.** The 200-event emergency rung
 first reported `22.5 ± 42.1 ps` — the code forced 300 bins regardless of
 statistics, so the core fit diverged on a near-empty histogram. Adaptive
 binning (~8 events/bin, clamped [20,300]) recovered the correct **7.5 ± 1.1 ps**
@@ -152,7 +162,7 @@ a `TTree::Draw` on the stored waveform, offline, no rerun. Consequence:
 **B = 8.24 ps (Discovery 8) was measured on the retired `dTwls` and must be
 re-derived on `dTcfd`** before it can be called final — Gap A1c, Section 4 Run C.
 
-**Discovery 11. THE 8.24 ps FLOOR DID NOT SURVIVE THE ESTIMATOR SWITCH (2026-08-04,
+**Discovery 11. [FIXED DELAY: timing not valid] THE 8.24 ps FLOOR DID NOT SURVIVE THE ESTIMATOR SWITCH (2026-08-04,
 Section 4 campaign results).** Under `dTcfd` the 120 GeV ladder gives **B = 20.4 ±
 5.8 ps** (q = 0.90 ± 0.07, χ²/ndf = 0.42, clean 4-rise turnover), the linear
 A/B fit predicts true-light **σ_t = 27.1 ± 2.5 ps**, and the direct f=0.5
@@ -167,7 +177,7 @@ estimator sits at ~28 ps at 120 GeV: **the <10 ps goal is not met by light
 alone**, and estimator/correction engineering on the stored waveforms is
 now the timing critical path.
 
-**Discovery 12. The offline fraction scan (`analysis/cfdfrac.C`, on stored
+**Discovery 12. [FIXED DELAY: timing not valid] The offline fraction scan (`analysis/cfdfrac.C`, on stored
 waveforms — zero cluster time) mapped the whole estimator landscape:**
 
 | estimator (120 GeV, f=0.5) | σ_t (ps) | prompt share below threshold |
@@ -190,7 +200,7 @@ computable offline from `phT`/`phWls`. That was the one identified path
 back toward ~20 ps or below without touching electronics — **tested in
 Discovery 14: it mostly does not survive.**
 
-**Discovery 13. Discovery 9 recurred in `scan.C` (2026-08-04).** Its timing fit had a fixed
+**Discovery 13. [FIXED DELAY: timing not valid] Discovery 9 recurred in `scan.C` (2026-08-04).** Its timing fit had a fixed
 400-bin/±3 ns histogram; on the 293-fiducial-event Run A it quantized the
 core and reported 48.9 ± 9.8 ps where the true value was 30.7 ± 2.4 (caught
 because the stored-column refit and the waveform recomputation in
@@ -199,7 +209,7 @@ adaptive (~8 events/bin, clamped [20,300]) like `lightscan.C`; the 15k
 production numbers reproduce exactly. **Lesson upgraded: every fit macro
 gets adaptive binning the day it's written, not the day it fails.**
 
-**Discovery 14. Single-photon time resolution is harmless to the constant fraction discriminator, and Cherenkov-cluster timing dies on
+**Discovery 14. [FIXED DELAY: timing not valid] Single-photon time resolution is harmless to the constant fraction discriminator, and Cherenkov-cluster timing dies on
 contact with data (2026-08-08, `analysis/sptr_est.C` — all offline, zero
 cluster time).** Gaussian-smeared every stored photon time and re-derived
 every estimator at single-photon time resolution = 0/30/60/100 ps:
@@ -231,7 +241,7 @@ Light transport + estimator cleverness ends at ~28–31 ps (120 GeV) /
 squarely a *hardware* question (faster light path — thinner window,
 prompt-light collection, faster wavelength-shifting material), not an analysis question.
 
-**Discovery 15. B(E) RUNS THE WRONG WAY — low energy is WORSE (2026-08-09).** The
+**Discovery 15. [FIXED DELAY: timing not valid] B(E) RUNS THE WRONG WAY — low energy is WORSE (2026-08-09).** The
 25 GeV constant fraction discriminator ladder (5 local rungs f=1e-3…1e-1, joined to the existing f=0.3
 and f=1.0 Run B points → 7 rungs spanning 3 decades) turns over cleanly:
 **B = 32.8 ± 2.4 ps** (q = 1.12 ± 0.05, χ²/ndf = 0.83), linear A/B fit
@@ -250,7 +260,7 @@ reaching 10 ps from 28 ps at 120 GeV needs ~3500 GeV. **No achievable beam
 energy closes the timing gap** — energy is not a lever, and CMS-relevant
 energies are *below* our best measured point, that is, worse than 28 ps.
 
-**Discovery 16. The turnover guard was counting the wrong thing (2026-08-09).**
+**Discovery 16. [FIXED DELAY: timing not valid] The turnover guard was counting the wrong thing (2026-08-09).**
 `lightscan.C` claimed "≥2 **consecutive** rises" but counted rises
 *anywhere* in the sequence. The 5-rung 25 GeV ladder — σ_t·√f = 22.7, 20.6,
 23.1, 18.6, 19.2 — that is, **flat within errors**, dn/UP/dn/UP scatter — scored
@@ -266,7 +276,7 @@ first time the failure was in a *guard* rather than a fit. Guards need
 their own regression tests; a guard that never fires looks identical to a
 guard that works.
 
-**Discovery 17. Chromatic dispersion measurably shifts the timing spread,
+**Discovery 17. [FIXED DELAY: timing not valid] Chromatic dispersion measurably shifts the timing spread,
 direction as predicted — magnitude at the floor itself still open
 (2026-08-15/16).** Rebuilt `RADiCALsimSIMPLE` with the Sellmeier curves
 prepared for Gap A9 (Malitson quartz; an effective single-pole LYSO curve
@@ -305,7 +315,7 @@ matters, but it is not yet a measurement of how much B itself moves.
 Closing that is Gap A9b: rerun the direct f=0.5 point (or the full 120 GeV
 ladder) with dispersion enabled.
 
-**Discovery 18. A second, independent check does NOT confirm Discovery
+**Discovery 18. [FIXED DELAY: timing not valid] A second, independent check does NOT confirm Discovery
 17 — dispersion's effect is smaller than sample-to-sample noise at this
 statistics, and the direction isn't even consistent (2026-08-19).** Ran a
 three-point f-scan at 25 GeV (f = 0.01, 0.1, 0.5; 500, 500, 250 events) on
@@ -381,7 +391,7 @@ unmeasured (Discovery 17 versus Discovery 18).
 
 ---
 
-## 4. The two-day campaign (2026-08-02 → 08-04) — **✅ COMPLETED 2026-08-04**
+## 4. [FIXED DELAY: timing not valid] The two-day campaign (2026-08-02 → 08-04) — **✅ COMPLETED 2026-08-04**
 
 **All four runs finished on curiosity and are analyzed. Outcomes:**
 
@@ -461,7 +471,7 @@ under a realizable estimator?" — into a single, moderate-cost run.
 already written (Discovery 7). Gives the silicon-photomultiplier-only depth correction that targets the
 high-E energy turn-up (Gap A8) — the last blocker on the <10% goal.
 
-### 4b. The local Mac campaign (2026-08-08 → 08-09) — **✅ DONE for the
+### 4b. [FIXED DELAY: timing not valid] The local Mac campaign (2026-08-08 → 08-09) — **✅ DONE for the
 question it was launched to answer**
 
 **Both clusters are down until end of August** (perseverence permanently,
@@ -545,7 +555,7 @@ no timing reference in the analysis. Everything lives in
 
 **Decisions taken with the beam-test lead (2026-09-11):** same 14 × 14 mm
 module, all four corners T-type with the 15 mm filament window left at the
-120 GeV shower-max depth, centre hole empty, downstream end open, electrons
+20–30 GeV shower-max depth (LYSO plate 9, 40.4 mm; NIM A Fig. 7), centre hole empty, downstream end open, electrons
 at the manifest energies (LuAG:Ce and DSB1 at 1, 3, 5, 7, 9, 11 GeV; EJ199 at
 1, 3, 5, 7, 9 GeV), electronics-free light recorder with the stored waveform,
 LuAG:Ce from literature values, EJ199 deferred until its properties are known,
@@ -602,7 +612,7 @@ comparable:
    experiment's functions verbatim, printing the EnergyScan and DiagDiff
    tables in the experiment's own format.
 
-**Discovery 19 — the simulated light is far slower than the measured light
+**Discovery 19 — [FIXED DELAY: timing not valid] the simulated light is far slower than the measured light
 (2026-09-14, from pulse shapes alone, before any true-light run).** With one
 electronics model shared by all three materials, the measured 7 GeV pulses
 are reproduced only if 25–40% of the detected light is prompt (DSB1 39%,
@@ -661,7 +671,7 @@ plausible-looking numbers before it was caught:
 4. *Mean-to-peak fudge.* Replaced by one measured iteration (fit, then
    rescale by target peak over fitted peak).
 
-**Discovery 20 — the energy response agrees, the timing does not, by a
+**Discovery 20 — [FIXED DELAY: timing not valid] the energy response agrees, the timing does not, by a
 factor of 30 to 50.** With the gains fixed only at 5 GeV:
 
 | E (GeV) | Sum-LG peak, sim | measured | intrinsic sigma_t, sim | measured |
@@ -690,7 +700,7 @@ self-scintillation yield of 25 000 photons per MeV (a bulk-crystal value,
 and it supplies 42% of the detected light in the simulation), and the 60 ns
 decay constant itself. None of these is measured for these filaments.
 
-### 7d. Discovery 21 — DSB1 validates the whole chain; the failure is LuAG:Ce alone, and it corrects Discoveries 19 and 20 (2026-09-17)
+### 7d. Discovery 21 — [FIXED DELAY: timing not valid] DSB1 validates the whole chain; the failure is LuAG:Ce alone, and it corrects Discoveries 19 and 20 (2026-09-17)
 
 Both materials ran to completion at true light on curiosity with the
 Stokes-corrected optical tables (2000 events per energy, six energies each,
@@ -740,7 +750,7 @@ captures (`WLSABSLENGTH`, asymmetric between the two by inheritance, not by
 measurement). If no single yield value reproduces both the ratio and the timing,
 that is itself the result.
 
-### 7e. Discovery 22 — LuAG:Ce diagnosed: two literature numbers, both contradicted (2026-09-17)
+### 7e. Discovery 22 — [FIXED DELAY: timing not valid] LuAG:Ce diagnosed: two literature numbers, both contradicted (2026-09-17)
 
 **The chain of cause.** The LuAG:Ce filament is 15 mm of a 6.73 g/cm3 ceramic, so
 it absorbs 11.5 MeV of shower energy at 5 GeV — five times what DSB1's
@@ -845,7 +855,7 @@ with no photon statistics because a line was missing. Both now come from
 RADSIMPLE_WLS_QE, default 1.0 for both: neither is measured, so equal is the
 neutral choice rather than a fitted one.
 
-### 7g. Discovery 24 — LuAG:Ce's problem is light COLLECTION, not yield and not decay time (2026-09-23)
+### 7g. Discovery 24 — [FIXED DELAY: timing not valid] LuAG:Ce's problem is light COLLECTION, not yield and not decay time (2026-09-23)
 
 The three-point scan finished (self-scintillation at 5% of literature, shift
 constant 10, 20 and 40 ns, 1000 events at 3 and 5 GeV each, anchored as always
@@ -895,7 +905,7 @@ index-matching cement — or inserted dry?** The test in simulation is one short
 run with an optical surface at the rod-to-wall interface; the two answers differ
 by roughly the factor of four we need to explain.
 
-### 7h. Discovery 25 — the dry-fit gap is real, and DSB1's timing now brackets the truth (2026-10-05)
+### 7h. Discovery 25 — [FIXED DELAY: timing not valid] the dry-fit gap is real, and DSB1's timing now brackets the truth (2026-10-05)
 
 With the rods dry-fitted rather than optically bonded (500 events, 3 and 5 GeV,
 both materials, everything else unchanged and the gains still anchored on the
@@ -945,7 +955,7 @@ transparent) for a Ce-doped CERAMIC that is translucent in reality — the only
 remaining parameter that dims LuAG:Ce without touching DSB1, which is the shape
 the residual has.
 
-### 7i. Discovery 26 — DSB1's agreement is REAL in response and NARROW in timing; the pulse tail still disagrees (2026-10-31)
+### 7i. Discovery 26 — [FIXED DELAY: timing not valid] DSB1's agreement is REAL in response and NARROW in timing; the pulse tail still disagrees (2026-10-31)
 
 Direct test of whether the DSB1 agreement is physics or benchmarking artifact.
 The response kernels were fitted to 7 GeV mean pulses only, so the measured

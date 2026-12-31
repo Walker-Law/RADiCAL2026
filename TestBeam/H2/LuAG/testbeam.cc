@@ -1,10 +1,16 @@
 // =============================================================================
-//  testbeam.cc — a simplified RADiCAL module with DSB1 capillaries.
+//  testbeam.cc — a simplified RADiCAL module with LuAG:Ce capillaries.
 //
 //  The module is a shashlik stack: LYSO:Ce plates alternating with tungsten,
-//  with four quartz fibres running through the corners. Each fibre carries a
-//  short wavelength-shifting segment at shower depth, and a photosensor on its
-//  upstream end.
+//  with a Tyvek sheet between plates and Tyvek wrapped around all six sides, and
+//  four quartz fibres running through the corners. Each fibre carries a
+//  short wavelength-shifting segment at shower depth, and a photosensor on
+//  EACH end.
+//
+//  SETUP: the CERN SPS H2 beam test (NIM A 1068 (2024) 169737) -- electrons of
+//  25 to 150 GeV in 25 GeV steps, and sensors at BOTH ends of every fibre, so
+//  eight in all. The August 2026 T10 version (1-11 GeV, upstream sensors only)
+//  is in ../../T10/. The two files differ only where the setups differ.
 //
 //  The light chain, which is the whole point of tracking optical photons:
 //      electron shower -> LYSO scintillates (blue, 420 nm)
@@ -19,12 +25,15 @@
 #include "G4VUserDetectorConstruction.hh"
 #include "G4VUserPrimaryGeneratorAction.hh"
 #include "G4UserSteppingAction.hh"
+#include "G4UserStackingAction.hh"
 #include "G4UserEventAction.hh"
 #include "G4UserRunAction.hh"
 #include "G4VUserActionInitialization.hh"
 #include "G4NistManager.hh"
 #include "G4Material.hh"
 #include "G4MaterialPropertiesTable.hh"
+#include "G4OpticalSurface.hh"
+#include "G4LogicalSkinSurface.hh"
 #include "G4Box.hh"
 #include "G4Tubs.hh"
 #include "G4SubtractionSolid.hh"
@@ -36,12 +45,14 @@
 #include "G4PrimaryVertex.hh"
 #include "G4Step.hh"
 #include "G4Track.hh"
+#include "G4VProcess.hh"
 #include "G4OpticalPhoton.hh"
 #include "G4SystemOfUnits.hh"
 #include "G4UImanager.hh"
 #include "G4AnalysisManager.hh"
 #include "FTFP_BERT.hh"
 #include "G4OpticalPhysics.hh"
+#include "G4OpticalParameters.hh"
 #include "G4EmStandardPhysics_option4.hh"
 #include "Randomize.hh"
 #include <vector>
@@ -59,23 +70,40 @@ constexpr double lysoThick  = 1.5;     // one LYSO:Ce plate
 constexpr double wThick     = 2.5;     // one tungsten plate
 constexpr int    nLYSO      = 29;      // plates, alternating with tungsten
 constexpr int    nW         = 28;
+constexpr double tyvekThick = 0.2032;  // Tyvek sheet, 0.008 inch (NIM A 1068 (2024) 169737, Sec. 2)
+constexpr double airFilm    = 0.010;   // air between the dry Tyvek and what it touches, taken
+                                       // out of the sheet's thickness (assumed)
+constexpr double tyvekRefl  = 0.97;    // share of light Tyvek reflects; the rest is absorbed
 constexpr double cornerOff  = 3.5;     // fibre centre, in from the plate centre
 constexpr double fibreR     = 0.5;     // fibre radius
 constexpr double holeR      = 0.6;     // hole drilled through the plates
-constexpr double wlsDepth   = 40.0;    // shifter centre, from the stack front
+// Where the shifter sits: centred on LYSO plate 9 (counting the first plate as
+// 0), 40.4 mm deep. That is shower maximum for 20-30 GeV electrons (NIM A 1068
+// (2024) 169737, Fig. 7), NOT for 120 GeV, which peaks deeper (plates 11-13).
+constexpr int    wlsPlate   = 9;       // LYSO plate the shifter is centred on
+constexpr double wlsDepth   = wlsPlate*(lysoThick + wThick + 2*tyvekThick) + lysoThick/2;  // = 40.41 mm
 constexpr double wlsLen     = 15.0;    // shifter length
 
 // Beam: one electron per event, Gaussian in x and y.
-constexpr double beamEnergy = 5.0;     // GeV  (a macro's /gun/energy overrides this)
+constexpr double beamEnergy = 25.0;    // GeV  (a macro's /gun/energy overrides this)
 constexpr double beamSpot   = 3.0;     // Gaussian sigma, mm
 constexpr double beamStartZ = -200.0;  // launch point, mm
 
 // Light.
-constexpr double lysoYield  = 33200.;  // photons per MeV. LOWER THIS (say to 332) for
-                                       // quick local tests: true yield is slow to track.
+constexpr double lysoYield  = 33200.;  // photons per MeV, before lightFraction
 constexpr double lysoDecay  = 36.;     // ns
-constexpr double wlsDecay   = 3.5;     // ns
+constexpr double wlsDecay   = 60.;     // ns. LuAG:Ce is SLOW — 17x DSB1's 3.5 ns
+constexpr double luagYield  = 25000.;  // photons per MeV of the filament's OWN scintillation.
+                                       // LuAG:Ce is a scintillator as well as a shifter, and
+                                       // being dense it absorbs real shower energy. Set to 0
+                                       // to turn that off and leave only the shifting.
 constexpr double sensorPDE  = 0.36;    // flat photon detection efficiency
+// Wrapped in Tyvek, light bounces for so long that following all of it would take
+// days. So only this share is followed, and every photon that arrives stands for
+// sensorPDE/lightFraction = 180 detected ones. The mean npe is unchanged, but npe
+// fluctuates a little more: its variance gains 179 x npe. (At 0.36 each arriving
+// photon is exactly one detected photon and nothing is approximated.)
+constexpr double lightFraction = 0.002;
 
 } // namespace cfg
 // ---------------------------------------------------------------------------
@@ -100,8 +128,9 @@ public:
         auto lyso   = G4Material::GetMaterial("LYSO");
         auto tung   = G4Material::GetMaterial("G4_W");
         auto quartz = G4Material::GetMaterial("G4_SILICON_DIOXIDE");
-        auto wls    = G4Material::GetMaterial("DSB1");
+        auto wls    = G4Material::GetMaterial("LuAG");
         auto silic  = G4Material::GetMaterial("G4_Si");
+        auto tyvek  = G4Material::GetMaterial("Tyvek");
 
         auto worldLV = new G4LogicalVolume(new G4Box("World", 50.*mm, 50.*mm, 300.*mm), air, "World");
         auto worldPV = new G4PVPlacement(nullptr, {}, worldLV, "World", nullptr, false, 0);
@@ -118,8 +147,9 @@ public:
             return out;
         };
 
-        // ---- the plate stack ----
-        const double stackZ = cfg::nLYSO*cfg::lysoThick + cfg::nW*cfg::wThick;
+        // ---- the plate stack: LYSO, Tyvek, W, Tyvek, LYSO, ... ----
+        const double stackZ = cfg::nLYSO*cfg::lysoThick + cfg::nW*cfg::wThick
+                            + (cfg::nLYSO + cfg::nW - 1)*cfg::tyvekThick;       // = 124.88 mm
         double z = -stackZ/2.*mm;
         for (int i = 0; i < cfg::nLYSO + cfg::nW; ++i) {
             const bool isLyso = (i % 2 == 0);
@@ -128,13 +158,41 @@ public:
             auto lv = new G4LogicalVolume(drill(new G4Box("p", hXY, hXY, th/2), "p"),
                                           isLyso ? lyso : tung, isLyso ? "LYSO" : "W");
             new G4PVPlacement(nullptr, {0,0,z}, lv, isLyso ? "LYSO" : "W", worldLV, false, i);
-            z += th/2;
+            z += th/2 + cfg::tyvekThick*mm;                  // leave room for a Tyvek sheet
         }
 
+        // ---- TYVEK: a sheet in every gap between plates, and a wrap on all six sides ----
+        // Same geometry and surface as ../../CrossTalk. Light never enters the Tyvek:
+        // its surface reflects 97% diffusely, in all directions, and absorbs the rest.
+        const double half = stackZ/2.*mm, tyv = cfg::tyvekThick*mm, film = cfg::airFilm*mm;
+        auto white = new G4OpticalSurface("TyvekSurface", unified, ground, dielectric_metal);
+        auto whiteTable = new G4MaterialPropertiesTable();
+        whiteTable->AddProperty("REFLECTIVITY", std::vector<double>{1.0*eV, 7.0*eV},
+                                                std::vector<double>(2, cfg::tyvekRefl));
+        white->SetMaterialPropertiesTable(whiteTable);
+
+        // Flat sheets, with holes for the fibres: 56 between the plates, 1 on each end face.
+        auto sheetLV = new G4LogicalVolume(drill(new G4Box("t", hXY, hXY, tyv/2 - film), "t"), tyvek, "Tyvek");
+        new G4LogicalSkinSurface("TyvekSkin", sheetLV, white);
+        z = -half - tyv/2;                                   // centre of the front end sheet
+        for (int i = 0; i <= cfg::nLYSO + cfg::nW; ++i) {
+            new G4PVPlacement(nullptr, {0,0,z}, sheetLV, "Tyvek", worldLV, false, i);
+            z += (i % 2 == 0 ? cfg::lysoThick : cfg::wThick)*mm + tyv;
+        }
+        // The four long sides: a square tube around the stack.
+        const double in = hXY + film, out = in + tyv;
+        auto sideLV = new G4LogicalVolume(new G4SubtractionSolid("side", new G4Box("o", out, out, half),
+                                          new G4Box("i", in, in, half + 1.*mm)), tyvek, "TyvekSide");
+        new G4LogicalSkinSurface("TyvekSideSkin", sideLV, white);
+        new G4PVPlacement(nullptr, {}, sideLV, "TyvekSide", worldLV, false, 0);
+        G4cout << "TYVEK: between all plates and wrapped around all six sides; stack "
+               << stackZ << " mm, shifter centred " << cfg::wlsDepth << " mm deep" << G4endl;
+
         // ---- four fibres: quartz, with a shifter segment at shower depth ----
-        const double front = -stackZ/2.*mm, back = +stackZ/2.*mm;
-        const double wLo = front + (cfg::wlsDepth - cfg::wlsLen/2)*mm;
-        const double wHi = front + (cfg::wlsDepth + cfg::wlsLen/2)*mm;
+        // They pass through the end sheets, so the sensors sit just outside the wrap.
+        const double front = -half - tyv, back = +half + tyv;
+        const double wLo = -half + (cfg::wlsDepth - cfg::wlsLen/2)*mm;
+        const double wHi = -half + (cfg::wlsDepth + cfg::wlsLen/2)*mm;
         auto upLV  = new G4LogicalVolume(new G4Tubs("u",0,cfg::fibreR*mm,(wLo-front)/2,0,360*deg), quartz, "FibreUp");
         auto dnLV  = new G4LogicalVolume(new G4Tubs("d",0,cfg::fibreR*mm,(back-wHi)/2,0,360*deg), quartz, "FibreDn");
         auto wlsLV = new G4LogicalVolume(new G4Tubs("w",0,cfg::fibreR*mm,cfg::wlsLen*mm/2,0,360*deg), wls, "WLS");
@@ -146,7 +204,9 @@ public:
             new G4PVPlacement(nullptr, p+G4ThreeVector(0,0,(front+wLo)/2), upLV,  "FibreUp", worldLV, false, k);
             new G4PVPlacement(nullptr, p+G4ThreeVector(0,0,(wHi+back)/2),  dnLV,  "FibreDn", worldLV, false, k);
             new G4PVPlacement(nullptr, p+G4ThreeVector(0,0,(wLo+wHi)/2),   wlsLV, "WLS",     worldLV, false, k);
+            // Sensors 0-3 sit on the upstream ends, 4-7 on the downstream ends.
             new G4PVPlacement(nullptr, p+G4ThreeVector(0,0,front-pdHz),    pdLV,  "Sensor",  worldLV, false, k);
+            new G4PVPlacement(nullptr, p+G4ThreeVector(0,0,back+pdHz),     pdLV,  "Sensor",  worldLV, false, k+4);
         }
         return worldPV;
     }
@@ -158,13 +218,17 @@ private:
         auto O  = nist->FindOrBuildElement("O");  auto Si = nist->FindOrBuildElement("Si");
         auto C  = nist->FindOrBuildElement("C");  auto H  = nist->FindOrBuildElement("H");
         auto Lu = nist->FindOrBuildElement("Lu"); auto Y  = nist->FindOrBuildElement("Y");
+        auto Al = nist->FindOrBuildElement("Al"); auto Ce = nist->FindOrBuildElement("Ce");
 
         auto lyso = new G4Material("LYSO", 7.1*g/cm3, 4);
         lyso->AddElement(Lu,0.714); lyso->AddElement(Y,0.040);
         lyso->AddElement(Si,0.064); lyso->AddElement(O,0.182);
-        auto wls = new G4Material("DSB1", 1.05*g/cm3, 4);          // DSB1: an organic plastic shifter
-        wls->AddElement(Si,0.379); wls->AddElement(O,0.216);
-        wls->AddElement(C,0.324);  wls->AddElement(H,0.081);
+        auto wls = new G4Material("LuAG", 6.73*g/cm3, 4);          // Lu3Al5O12 with ~0.1% cerium
+        wls->AddElement(Lu,0.615); wls->AddElement(Al,0.158);      // SIX TIMES denser than DSB1,
+        wls->AddElement(O,0.226);  wls->AddElement(Ce,0.001);      // so it absorbs real shower energy
+
+        auto tyvek = new G4Material("Tyvek", 0.38*g/cm3, 2);       // polyethylene fibres, (CH2)n
+        tyvek->AddElement(C,1); tyvek->AddElement(H,2);
 
         // Photon energies: 1.55 eV = 800 nm (red) up to 3.54 eV = 350 nm (near UV).
         const std::vector<double> E = {1.55*eV, 2.07*eV, 2.48*eV, 2.76*eV, 3.10*eV, 3.54*eV};
@@ -182,7 +246,7 @@ private:
         y->AddProperty("RINDEX",    E, {1.78,1.79,1.80,1.81,1.82,1.85});
         y->AddProperty("ABSLENGTH", E, std::vector<double>(6, 40.*cm));
         y->AddProperty("SCINTILLATIONCOMPONENT1", E, {0.00,0.02,0.25,0.70,0.80,0.00});   // peak ~420 nm
-        y->AddConstProperty("SCINTILLATIONYIELD", cfg::lysoYield/MeV);
+        y->AddConstProperty("SCINTILLATIONYIELD", cfg::lysoYield*cfg::lightFraction/MeV);
         y->AddConstProperty("RESOLUTIONSCALE", 1.0);
         y->AddConstProperty("SCINTILLATIONTIMECONSTANT1", cfg::lysoDecay*ns);
         y->AddConstProperty("SCINTILLATIONYIELD1", 1.0);
@@ -193,14 +257,35 @@ private:
         // without looking at the absorbed photon, and aborts if the new photon
         // comes out with MORE energy than the one it replaced. So absorption is
         // switched off (1e9 mm) everywhere the material can emit.
+        // Its refractive index is HIGH, 1.83-1.89 against quartz's 1.46. That is not
+        // a detail: light inside the rod is held by total internal reflection far
+        // more strongly than in DSB1, which is nearly index-matched to the fibre.
         auto w = new G4MaterialPropertiesTable();
-        w->AddProperty("RINDEX",    E, {1.48,1.49,1.50,1.51,1.52,1.54});
+        w->AddProperty("RINDEX",    E, {1.834,1.844,1.855,1.863,1.874,1.891});
         w->AddProperty("ABSLENGTH", E, std::vector<double>(6, 1.*m));
+        // Absorption is the Ce3+ bands near 450 and 345 nm; emission peaks near
+        // 530 nm. As in the DSB1 version, absorption is switched off (1e9 mm)
+        // everywhere the material can emit, or Geant4 aborts the run.
         w->AddProperty("WLSABSLENGTH", {1.55*eV,2.48*eV,2.58*eV,2.76*eV,3.10*eV,3.54*eV},
-                                       { 1e9*mm, 1e9*mm, 1e9*mm,  2.*mm,  2.*mm,  5.*mm});
-        w->AddProperty("WLSCOMPONENT", {1.55*eV,2.07*eV,2.48*eV,2.58*eV,3.54*eV},
-                                       {   0.08,   0.45,   1.00,   0.00,   0.00});   // peak ~500 nm
+                                       { 1e9*mm, 1e9*mm, 1e9*mm, 0.5*mm, 11.*mm,0.53*mm});
+        const std::vector<double> emE = {1.55*eV,1.771*eV,2.066*eV,2.254*eV,2.339*eV,2.48*eV,2.58*eV};
+        const std::vector<double> emV = {  1e-6,   1e-4,    0.216,   0.883,   1.000,  0.755,   0.00};
+        w->AddProperty("WLSCOMPONENT", emE, emV);                    // peak ~530 nm
         w->AddConstProperty("WLSTIMECONSTANT", cfg::wlsDecay*ns);
+        // No WLSMEANNUMBERPHOTONS on purpose: without it Geant4 re-emits exactly
+        // one photon per absorbed photon, i.e. a shift efficiency of 1. Setting it
+        // would draw the count from a POISSON distribution, which emits two or
+        // more photons from a single absorption about a quarter of the time at
+        // a mean of 1 -- not physical. To model an efficiency below 1, discard
+        // shifted photons at that rate instead.
+        // LuAG:Ce also scintillates on its own, into the same green band.
+        if (cfg::luagYield > 0) {
+            w->AddProperty("SCINTILLATIONCOMPONENT1", emE, emV);
+            w->AddConstProperty("SCINTILLATIONYIELD", cfg::luagYield*cfg::lightFraction/MeV);
+            w->AddConstProperty("RESOLUTIONSCALE", 1.0);
+            w->AddConstProperty("SCINTILLATIONTIMECONSTANT1", cfg::wlsDecay*ns);
+            w->AddConstProperty("SCINTILLATIONYIELD1", 1.0);
+        }
         wls->SetMaterialPropertiesTable(w);
     }
 };
@@ -228,6 +313,20 @@ private:
 };
 
 // ---------------------------------------------------------------------------
+//  Keep the same share of Cherenkov light as of scintillation light. (Shifted
+//  photons are never thinned: the photon they came from already was.)
+// ---------------------------------------------------------------------------
+class Stacking : public G4UserStackingAction {
+public:
+    G4ClassificationOfNewTrack ClassifyNewTrack(const G4Track* t) override {
+        if (t->GetDefinition() == G4OpticalPhoton::Definition() && t->GetCreatorProcess()
+            && t->GetCreatorProcess()->GetProcessName() == "Cerenkov"
+            && G4UniformRand() > cfg::lightFraction) return fKill;
+        return fUrgent;
+    }
+};
+
+// ---------------------------------------------------------------------------
 //  STEPPING — add up energy in the LYSO, and count photons at the sensors.
 // ---------------------------------------------------------------------------
 class Stepping : public G4UserSteppingAction {
@@ -240,12 +339,10 @@ public:
         if (tr->GetDefinition() == G4OpticalPhoton::Definition()) {
             auto post = step->GetPostStepPoint()->GetTouchableHandle()->GetVolume();
             if (post && post->GetLogicalVolume()->GetName() == "Sensor") {
-                if (G4UniformRand() < cfg::sensorPDE) {
-                    gEvt->npe += 1;
-                    gEvt->photonTime.push_back(tr->GetGlobalTime()/ns);
-                    gEvt->photonFibre.push_back(post->GetCopyNo());
-                }
-                tr->SetTrackStatus(fStopAndKill);     // absorbed, either way
+                gEvt->npe += cfg::sensorPDE/cfg::lightFraction;
+                gEvt->photonTime.push_back(tr->GetGlobalTime()/ns);
+                gEvt->photonFibre.push_back(post->GetCopyNo());
+                tr->SetTrackStatus(fStopAndKill);
             }
             return;
         }
@@ -298,11 +395,11 @@ public:
         an->CreateNtupleDColumn("edepLYSO");  // GeV in the LYSO plates -- the active medium
         an->CreateNtupleDColumn("edepW");     // GeV in the tungsten absorber
         an->CreateNtupleDColumn("edepTotal"); // GeV anywhere in the module, fibres included
-        an->CreateNtupleDColumn("npe");       // photons detected, all four sensors
+        an->CreateNtupleDColumn("npe");       // photons detected, all eight sensors
         an->CreateNtupleDColumn("x");         // where the electron entered, mm
         an->CreateNtupleDColumn("y");
-        an->CreateNtupleDColumn("photonTime", gEvt->photonTime);   // ns, per photon
-        an->CreateNtupleDColumn("photonFibre", gEvt->photonFibre); // which fibre, 0-3
+        an->CreateNtupleDColumn("photonTime", gEvt->photonTime);   // ns, one entry per photon followed to a sensor
+        an->CreateNtupleDColumn("photonFibre", gEvt->photonFibre); // which sensor: 0-3 upstream, 4-7 downstream (same corner = k and k+4)
         an->FinishNtuple();
     }
     void BeginOfRunAction(const G4Run*) override { G4AnalysisManager::Instance()->OpenFile(); }
@@ -317,6 +414,7 @@ public:
     void Build() const override {
         SetUserAction(new Beam); SetUserAction(new Run);
         SetUserAction(new Event); SetUserAction(new Stepping);
+        SetUserAction(new Stacking);
     }
 };
 
@@ -327,6 +425,8 @@ int main(int argc, char** argv) {
     auto* phys = new FTFP_BERT;
     phys->ReplacePhysics(new G4EmStandardPhysics_option4);   // better low-energy EM
     phys->RegisterPhysics(new G4OpticalPhysics);             // scintillation, WLS, boundaries
+    // Without this line Geant4 delays every shifted photon by exactly the decay time, instead of by a random decay.
+    G4OpticalParameters::Instance()->SetWLSTimeProfile("exponential");
     rm->SetUserInitialization(phys);
     rm->SetUserInitialization(new Actions);
     G4UImanager::GetUIpointer()->ApplyCommand(

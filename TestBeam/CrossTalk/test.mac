@@ -1,0 +1,10 @@
+# test.mac — a one-minute check that everything works
+/crosstalk/filament DSB1
+/crosstalk/tyvekWrap true
+/crosstalk/lightFraction 0.0005
+/run/initialize
+/random/setSeeds 1 2026
+/analysis/setFileName crosstalk_test
+/gun/energy 25 GeV
+/run/printProgress 50
+/run/beamOn 8

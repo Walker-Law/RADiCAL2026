@@ -515,6 +515,24 @@ G4VPhysicalVolume* DetectorConstruction::Construct() {
         }
     }
 
+    // ---- TYVEK WRAP: around the whole module, on all six sides ----
+    // Same surface as the sheets between the plates. A 0.01 mm air film separates
+    // the dry Tyvek from the plates (assumed, as in TestBeam/CrossTalk). The end
+    // sheets have the plates' holes, so the fibres pass through them.
+    const G4double film = 0.010*mm, half = stackZ/2.*mm, tyv = tyvekThick*mm;
+    auto endLV = new G4LogicalVolume(drill(new G4Box("tyvEnd", hXY, hXY, tyv/2 - film), "tyvEnd"), tyvek, "TyvekEnd");
+    auto sideLV = new G4LogicalVolume(new G4SubtractionSolid("tyvSide",
+                      new G4Box("o", hXY + film + tyv, hXY + film + tyv, half),
+                      new G4Box("i", hXY + film,       hXY + film,       half + 1.*mm)), tyvek, "TyvekSide");
+    new G4LogicalSkinSurface("TyvekEndSurf",  endLV,  tyvekSurf);
+    new G4LogicalSkinSurface("TyvekSideSurf", sideLV, tyvekSurf);
+    endLV->SetVisAttributes(G4VisAttributes::GetInvisible());
+    sideLV->SetVisAttributes(G4VisAttributes::GetInvisible());
+    new G4PVPlacement(nullptr, {0,0,-half - tyv/2}, endLV,  "TyvekEnd",  worldLV, false, 0);
+    new G4PVPlacement(nullptr, {0,0,+half + tyv/2}, endLV,  "TyvekEnd",  worldLV, false, 1);
+    new G4PVPlacement(nullptr, {},                  sideLV, "TyvekSide", worldLV, false, 0);
+    G4cout << "TYVEK: between all plates and wrapped around all six sides" << G4endl;
+
     // ---- The 4 corner fibres: quartz | filament | quartz, ONE sensor ----
     // T-type only (confirmed for every configuration of this beam test): a
     // 15 mm filament centred at the 120 GeV shower-max depth of 40.4 mm, the
@@ -522,9 +540,9 @@ G4VPhysicalVolume* DetectorConstruction::Construct() {
     // sits at roughly 21-33 mm depth, upstream of the 33-48 mm window. The
     // window was NOT moved for this beam test, so that mismatch is part of
     // what these simulations measure.
-    const G4double front = -stackZ/2.*mm;
-    const G4double back  = +stackZ/2.*mm;
-    const G4double filC  = front + showerMaxDepth*mm;
+    const G4double front = -half - tyv;     // the fibres pass through the end sheets,
+    const G4double back  = +half + tyv;     // so the sensors sit just outside the wrap
+    const G4double filC  = -half + showerMaxDepth*mm;
     const G4double filLo = filC - wlsLen*mm/2, filHi = filC + wlsLen*mm/2;
     const G4double upLen = filLo - front, dnLen = back - filHi;
 
@@ -615,7 +633,7 @@ G4VPhysicalVolume* DetectorConstruction::Construct() {
     }
 
     G4cout << "[TB26] stack " << stackZ << " mm, filament (" << cap << ") centre z = "
-           << filC/mm << " mm, window " << (filLo-front)/mm << "-" << (filHi-front)/mm
+           << filC/mm << " mm, window " << (filLo+half)/mm << "-" << (filHi+half)/mm
            << " mm from the front face; 4 corner fibres, sensor at the UPSTREAM end only,"
            << " downstream end open." << G4endl;
     return worldPV;

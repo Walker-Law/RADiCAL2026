@@ -1,0 +1,10 @@
+# DSB1_5GeV_wrapped.mac — DSB1, 5 GeV, Tyvek wrapped around the whole module
+/crosstalk/filament DSB1
+/crosstalk/tyvekWrap true
+/crosstalk/lightFraction 0.0025
+/run/initialize
+/random/setSeeds 6 2026
+/analysis/setFileName crosstalk_DSB1_5GeV_wrapped
+/gun/energy 5 GeV
+/run/printProgress 500
+/run/beamOn 4000

@@ -1,3 +1,12 @@
+> # DO NOT USE THE SIMULATED TIMING RESULTS BELOW: MADE WITH A FIXED DELAY
+>
+> Until 31 December 2026 this model delayed every photon shifted by the filament by exactly the decay
+> time, instead of by a random decay (Geant4's default, which nobody had changed). Every simulated time and
+> timing resolution quoted here comes from before the fix.
+> The code is fixed now, but nothing has been rerun, and the saved outputs are the old ones.
+> On the T10 DSB1 data the same mistake made the simulated timing resolution about two times too good.
+> Not affected: energy resolution, light yield, position, and all measured data.
+
 # RADiCALsimWrap — does an outer Tyvek wrap help?
 
 A fork of [`RADiCALsimSIMPLE`](../RADiCALsimSIMPLE/README.md) that asks exactly
@@ -53,7 +62,11 @@ inter-layer foils already use) on the module's 4 exposed side faces, with a
 (5/10/25/50/100/120 GeV), so the comparison against the control is
 point-for-point.
 
-**The control is staged, not re-run.** `RADWRAP_SIDES` defaults to 0, so
+> **Changed 2026-12-23:** the wrap is now on by default, here and in SIMPLE. For a
+> no-wrap control use `RADWRAP_SIDES=0 RADWRAP_ENDS=0`, or SIMPLE runs made before
+> that date. The text below describes the study as it was run.
+
+**The control is staged, not re-run.** `RADWRAP_SIDES` defaulted to 0, so
 `radwrap` with no flags builds geometry **byte-identical to `radsimple`** — the
 RADiCALsimSIMPLE sweep you already have *is* the no-wrap control:
 
@@ -126,8 +139,8 @@ wrap-vs-control *relative* comparison is the result.
 
 | var | default | meaning |
 |-----|---------|---------|
-| `RADWRAP_SIDES` | **0** | wrap the 4 long faces |
-| `RADWRAP_ENDS` | **0** | also cap the upstream/downstream faces (beyond the SiPMs) |
+| `RADWRAP_SIDES` | **1** (0 before 2026-12-23) | wrap the 4 long faces |
+| `RADWRAP_ENDS` | **1** (0 before 2026-12-23) | also cover the upstream/downstream faces, with holes for the fibres |
 | `RADWRAP_REFLECTIVITY` | 0.98 | 0–1 |
 | `RADWRAP_FINISH` | `diffuse` | `diffuse` (Lambertian, Tyvek) or `specular` (foil-like) |
 | `RADWRAP_GAP_MM` | 0.1 | air gap between stack and wrap; `0` = optical contact (kills TIR) |

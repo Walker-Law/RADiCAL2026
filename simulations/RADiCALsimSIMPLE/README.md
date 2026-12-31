@@ -1,3 +1,12 @@
+> # DO NOT USE THE SIMULATED TIMING RESULTS BELOW: MADE WITH A FIXED DELAY
+>
+> Until 31 December 2026 this model delayed every photon shifted by the filament by exactly the decay
+> time, instead of by a random decay (Geant4's default, which nobody had changed). Every simulated time and
+> timing resolution quoted here comes from before the fix.
+> The code is fixed now, but nothing has been rerun, and the saved outputs are the old ones.
+> On the T10 DSB1 data the same mistake made the simulated timing resolution about two times too good.
+> Not affected: energy resolution, light yield, position, and all measured data.
+
 # RADiCALsimSIMPLE — a RADiCAL timing simulation
 
 A deliberately small model of the RADiCAL module, built to be **modified by hand**.
@@ -108,7 +117,7 @@ estimator question never needs a rerun again."
 |------|-------|
 | tile | 14 × 14 mm, with **five** capillary holes (4 corners + center, papers' Fig. 2) |
 | stack | 29 LYSO (1.5 mm) + 28 W (2.5 mm) + 56 Tyvek foils (0.2032 mm) = **124.88 mm** |
-| Tyvek | reflective (98%) foils between plates, with holes for the fibers |
+| Tyvek | reflective (98%) foils between plates, and wrapped around all six sides (since 2026-12-23), with holes for the fibers |
 | fibers | 4, at (±3.5, ±3.5) mm; quartz guide + **DSB1 15 mm at shower max (40.4 mm deep)** |
 | fiber radius | 0.575 mm in a 0.65 mm hole (75 µm air gap → quartz-air TIR guiding) |
 | SiPMs | thin Si discs at both stack ends, one per fiber end (8 total) |
@@ -462,9 +471,6 @@ run ~100× photon-starved, so σ_t is ~10× worse than the true-light value.
   and record pure truth energy/time, but none of them have gain, noise, or
   a coincidence/trigger logic layer.
 - **DSB1 self-scintillation** — off, so the light is 100% WLS.
-- **Side/end Tyvek wrap** — only inter-plate foils; sideways light is lost
-  (lower efficiency, doesn't change the timing physics). Add wrap volumes in
-  `Construct()`.
 - **183 mm rod extensions** — SiPMs sit right at the stack ends.
 
 None of these change the *shape* of the timing physics; they change absolute

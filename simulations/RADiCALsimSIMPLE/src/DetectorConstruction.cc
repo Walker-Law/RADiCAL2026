@@ -288,6 +288,24 @@ G4VPhysicalVolume* DetectorConstruction::Construct() {
         }
     }
 
+    // ---- TYVEK WRAP: around the whole module, on all six sides ----
+    // Same surface as the sheets between the plates. A 0.01 mm air film separates
+    // the dry Tyvek from the plates (assumed, as in TestBeam/CrossTalk). The end
+    // sheets have the plates' holes, so the fibres pass through them.
+    const G4double film = 0.010*mm, half = stackZ/2.*mm, tyv = tyvekThick*mm;
+    auto endLV = new G4LogicalVolume(drill(new G4Box("tyvEnd", hXY, hXY, tyv/2 - film), "tyvEnd"), tyvek, "TyvekEnd");
+    auto sideLV = new G4LogicalVolume(new G4SubtractionSolid("tyvSide",
+                      new G4Box("o", hXY + film + tyv, hXY + film + tyv, half),
+                      new G4Box("i", hXY + film,       hXY + film,       half + 1.*mm)), tyvek, "TyvekSide");
+    new G4LogicalSkinSurface("TyvekEndSurf",  endLV,  tyvekSurf);
+    new G4LogicalSkinSurface("TyvekSideSurf", sideLV, tyvekSurf);
+    endLV->SetVisAttributes(G4VisAttributes::GetInvisible());
+    sideLV->SetVisAttributes(G4VisAttributes::GetInvisible());
+    new G4PVPlacement(nullptr, {0,0,-half - tyv/2}, endLV,  "TyvekEnd",  worldLV, false, 0);
+    new G4PVPlacement(nullptr, {0,0,+half + tyv/2}, endLV,  "TyvekEnd",  worldLV, false, 1);
+    new G4PVPlacement(nullptr, {},                  sideLV, "TyvekSide", worldLV, false, 0);
+    G4cout << "TYVEK: between all plates and wrapped around all six sides" << G4endl;
+
     // ---- Build the 4 corner fibres: quartz | DSB1 | quartz ----
     //
     // TWO CAPILLARY TYPES, per arXiv:2401.01747 sec 2:
@@ -303,14 +321,14 @@ G4VPhysicalVolume* DetectorConstruction::Construct() {
     //     light nor the truth dE/dx).
     // E-type is opt-in so the default geometry -- and every run already taken
     // with it -- is completely unchanged.
-    const G4double front = -stackZ/2.*mm;
-    const G4double back  = +stackZ/2.*mm;
+    const G4double front = -half - tyv;     // the fibres pass through the end sheets,
+    const G4double back  = +half + tyv;     // so the sensors sit just outside the wrap
     // RADSIMPLE_CORNER_ETYPE=1 turns the 4 CORNER fibres into full-length
     // E-type (the old name RADSIMPLE_ETYPE still works as a fallback).
     const bool eType = flagOn("RADSIMPLE_CORNER_ETYPE",
                               flagOn("RADSIMPLE_ETYPE", false));
     const G4double wlsL = eType ? stackZ*mm : wlsLen*mm;            // full stack, or 15 mm
-    const G4double dsbC = eType ? 0.0 : front + showerMaxDepth*mm;  // centred, or at shower max
+    const G4double dsbC = eType ? 0.0 : -half + showerMaxDepth*mm;  // centred, or at shower max
     const G4double dsbHi = dsbC + wlsL/2;                          // downstream edge
     const G4double dsbLo = dsbC - wlsL/2;                          // upstream edge
     G4cout << "[SIMPLE] corner capillary type: " << (eType ? "E (full-length WLS, energy)"
@@ -358,7 +376,7 @@ G4VPhysicalVolume* DetectorConstruction::Construct() {
     // its light is recorded separately as NpeCenter (never mixed into the
     // 4-corner timing average).
     if (useCenter) {
-        auto cS  = new G4Tubs("cdsb", 0, fibreR*mm, stackZ*mm/2, 0, 360*deg);
+        auto cS  = new G4Tubs("cdsb", 0, fibreR*mm, back, 0, 360*deg);
         auto cLV = new G4LogicalVolume(cS, dsb1, "DSB1");
         cLV->SetVisAttributes(dsbVis);
         new G4PVPlacement(nullptr, {0,0,0},               cLV,   "DSB1",    worldLV, false, 4);

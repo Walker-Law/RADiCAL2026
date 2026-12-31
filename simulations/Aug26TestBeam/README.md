@@ -1,3 +1,13 @@
+> # DO NOT USE THE SIMULATED TIMING RESULTS BELOW: MADE WITH A FIXED DELAY
+>
+> Until 31 December 2026 this model delayed every photon shifted by the filament by exactly the decay
+> time, instead of by a random decay (Geant4's default, which nobody had changed). Every simulated time and
+> timing resolution quoted here comes from before the fix.
+> The code is fixed now, but nothing has been rerun, and the saved outputs are the old ones.
+> On the T10 DSB1 data the same mistake made the simulated timing resolution about two times too good.
+> Not affected: energy resolution, light yield, position, and all measured data.
+> For the corrected T10 DSB1 comparison see `TestBeam/T10/DSB1/timing.C`.
+
 # Aug26TestBeam — simulating the August 2026 CERN T10 beam test
 
 A Geant4 model of exactly what was in the beam at CERN's T10 line in the last
@@ -159,7 +169,7 @@ in the papers) and the truth `Elyso`. Light yield is the mean `Npe`.
 
 ## Shower max at 1 to 11 GeV
 
-The 15 mm filament window is centred at 40.4 mm depth, the 120 GeV shower-max
+The 15 mm filament window is centred at 40.4 mm depth, LYSO plate 9 — the 20–30 GeV shower-max
 position, spanning 33 to 48 mm. For 1 to 11 GeV electrons in this stack the
 shower maximum sits at roughly 21 to 33 mm — entirely upstream of the window.
 It was confirmed that the window was **not** moved for this beam test, so the

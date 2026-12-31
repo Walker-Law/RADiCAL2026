@@ -1,3 +1,13 @@
+> # DO NOT USE THE SIMULATED TIMING RESULTS BELOW: MADE WITH A FIXED DELAY
+>
+> Until 31 December 2026 this model delayed every photon shifted by the filament by exactly the decay
+> time, instead of by a random decay (Geant4's default, which nobody had changed). Every simulated time and
+> timing resolution quoted here comes from before the fix.
+> The code is fixed now, but nothing has been rerun, and the saved outputs are the old ones.
+> On the T10 DSB1 data the same mistake made the simulated timing resolution about two times too good.
+> Not affected: energy resolution, light yield, position, and all measured data.
+> Tables labelled "LuAG:Ce scintillation" or "no optical" contain no shifted light and are not affected.
+
 # RADiCAL2026 — Geant4 Simulation
 
 Full Geant4 (v11.4.0) simulation of the **RADiCAL** (Radiation-hard Innovative Calorimeter) shashlik module, based on [[1]](https://arxiv.org/abs/2303.05580) and [[2]](https://arxiv.org/abs/2401.01747). Includes a complete CERN test-beam line and direct comparison to measured DRS4 waveform data.

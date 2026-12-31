@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.16)
+project(testbeam)
+find_package(Geant4 REQUIRED)
+include(${Geant4_USE_FILE})
+add_executable(testbeam testbeam.cc)
+target_link_libraries(testbeam ${Geant4_LIBRARIES})
+configure_file(${PROJECT_SOURCE_DIR}/run.mac ${PROJECT_BINARY_DIR}/run.mac COPYONLY)

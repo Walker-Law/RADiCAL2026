@@ -40,6 +40,8 @@ int main(int argc, char** argv) {
 
     if (useOptical) {
         auto* op = G4OpticalParameters::Instance();
+        // Without this line Geant4 delays every shifted photon by exactly the decay time, instead of by a random decay.
+        op->SetWLSTimeProfile("exponential");
         op->SetCerenkovMaxPhotonsPerStep(300);
         op->SetCerenkovMaxBetaChange(10.0);
         op->SetCerenkovTrackSecondariesFirst(true);

@@ -1,3 +1,5 @@
+// OLD VERSION, NOT CORRECT: LYSO was opaque in this simulation. Use TestBeam/CrossTalk.
+//
 // plot_sipm_origin.C — draw the optical cross-talk graph from the locator output.
 //
 // For each of the 8 SiPMs (4 corners x upstream/downstream) it shows how many
@@ -24,7 +26,7 @@ void plot_sipm_origin(const char* fname = "build/radical_output.root") {
 
     gStyle->SetOptStat(0);
     THStack* hs = new THStack("hs",
-        "Detected photons: which corner's light hits which SiPM;SiPM (corner #, Up/Down);detected photons");
+        "OLD VERSION, NOT CORRECT (light could not cross LYSO): which corner's light hits which SiPM;SiPM (corner #, Up/Down);detected photons");
     TLegend* leg = new TLegend(0.60, 0.66, 0.88, 0.88);
     leg->SetHeader("origin corner");
 

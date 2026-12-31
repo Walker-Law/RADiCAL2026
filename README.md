@@ -1,11 +1,15 @@
 # RADiCAL2026
 
+> **Simulated timing results from before 31 December 2026 are not valid.** The models delayed every photon
+> shifted by the filament by exactly the decay time instead of by a random decay. The code is fixed, but the
+> studies in `simulations/` have not been rerun. Energy, light yield and position are not affected.
+
 Research Geant4 simulation repository for the RADiCAL project.
 Based on [[1]](https://arxiv.org/abs/2303.05580) and [[2]](https://arxiv.org/abs/2401.01747).
 
 ## References
 
-1. V. Beresovskyi et al., *"RADiCAL: a Radiation-hard Innovative Calorimeter"*, arXiv: [2303.05580](https://arxiv.org/abs/2303.05580) (2023).
+1. J. Wetzel et al., *"Beam Test Results of the RADiCAL — a Radiation Hard Innovative EM Calorimeter"*, IEEE Trans. Nucl. Sci. **70** (2023) 1296, arXiv: [2303.05580](https://arxiv.org/abs/2303.05580).
 2. C. Perez-Lara et al., *"Study of time resolution measurements and prospects for energy resolution of an ultra-compact sampling calorimeter (RADiCAL)"*, NIM A **1068** (2024) 169737, arXiv: [2401.01747](https://arxiv.org/abs/2401.01747).
 
 ## Repository layout
@@ -92,8 +96,11 @@ simulations/                 Geant4 simulations
                                makes B measurable; see its README.
   RADiCALphotonorigin/       Position→SiPM mapping study (where the beam hits vs
                                which corner SiPM lights up; S-curve reconstruction).
+                               OLD, CROSS-TALK RESULT NOT CORRECT, same reason.
   RADiCALopticalcrosstalk/   Optical-photon trajectory viewer, colored by
                                originating corner capillary (crosstalk visual).
+                               OLD, CROSS-TALK RESULT NOT CORRECT: light could
+                               not cross the LYSO. Use TestBeam/CrossTalk.
   H3generation/              Standalone generation study.
 ```
 

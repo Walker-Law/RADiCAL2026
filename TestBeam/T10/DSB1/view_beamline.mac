@@ -1,0 +1,33 @@
+# view_beamline.mac - everything in the beam in front of the module. The material is drawn wider than it needs to be (wide=900), to see it.
+# yellow scintillators, purple gas of the two Cherenkov counters, grey aluminium; the module is at the right end, only 14 mm wide, so barely visible here.
+/run/initialize
+/vis/open OGL 1200x800
+/vis/viewer/set/autoRefresh false
+/vis/viewer/set/background 1 1 1
+/vis/viewer/set/lightsMove camera
+/vis/drawVolume
+/vis/viewer/set/hiddenMarker true
+/vis/viewer/set/lineSegmentsPerCircle 60
+/vis/scene/add/trajectories smooth
+/vis/modeling/trajectories/create/drawByParticleID
+/vis/modeling/trajectories/drawByParticleID-0/set e- blue
+/vis/modeling/trajectories/drawByParticleID-0/set e+ blue
+/vis/modeling/trajectories/drawByParticleID-0/set mu- blue
+/vis/modeling/trajectories/drawByParticleID-0/set gamma grey
+/vis/modeling/trajectories/drawByParticleID-0/set opticalphoton green
+/vis/scene/endOfEventAction accumulate 5
+/vis/viewer/set/upVector 0 1 0
+/vis/viewer/set/viewpointThetaPhi 90 180
+/vis/viewer/zoom 1.25
+/vis/viewer/set/targetPoint 0 0 -6.4 m
+/vis/scene/add/text 0 1.0 -12.9 m 14 -30 0 S0
+/vis/scene/add/text 0 1.0 -11 m 14 -60 0 Cherenkov counter 1
+/vis/scene/add/text 0 1.0 -7.9 m 14 -60 0 Cherenkov counter 2
+/vis/scene/add/text 0 1.0 -4.9 m 14 -8 0 S1
+/vis/scene/add/text 0 0.25 -2.6 m 14 -30 0 air, 5 m (assumed)
+/vis/scene/add/text 0 0.25 -0.1 m 14 -20 0 module
+/vis/viewer/set/autoRefresh true
+/vis/viewer/flush
+/gun/particle e-
+/gun/momentumAmp 5 GeV
+/run/beamOn 5

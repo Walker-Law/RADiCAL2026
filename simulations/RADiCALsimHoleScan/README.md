@@ -1,3 +1,12 @@
+> # DO NOT USE THE SIMULATED TIMING RESULTS BELOW: MADE WITH A FIXED DELAY
+>
+> Until 31 December 2026 this model delayed every photon shifted by the filament by exactly the decay
+> time, instead of by a random decay (Geant4's default, which nobody had changed). This study is about the amount of light, which does not
+> change; only its simulated times do.
+> The code is fixed now, but nothing has been rerun, and the saved outputs are the old ones.
+> On the T10 DSB1 data the same mistake made the simulated timing resolution about two times too good.
+> Not affected: energy resolution, light yield, position, and all measured data.
+
 # RADiCALsimHoleScan — capillary-hole-diameter scan
 
 Geant4 (v11.4.0) study: **light output at the capillary ends as a function of the

@@ -1,0 +1,10 @@
+# LuAG_25GeV_wrapped.mac — LuAG:Ce instead of DSB1, 25 GeV, Tyvek wrapped around the whole module
+/crosstalk/filament LuAG
+/crosstalk/tyvekWrap true
+/crosstalk/lightFraction 0.0005
+/run/initialize
+/random/setSeeds 28 2026
+/analysis/setFileName crosstalk_LuAG_25GeV_wrapped
+/gun/energy 25 GeV
+/run/printProgress 500
+/run/beamOn 4000
